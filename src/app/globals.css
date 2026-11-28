@@ -1,26 +1,204 @@
 @import "tailwindcss";
 
+/* ───────── Kairos tokens (light only; dark = redefine these vars later) ───────── */
+@theme {
+  --color-marble: #f8f7f4;
+  --color-surface: #ffffff;
+  --color-ink: #09283e;          /* midnight — primary text */
+  --color-ink-2: #3d5568;        /* secondary text  (≈7:1 on marble) */
+  --color-ink-3: #586b7d;        /* tertiary/meta   (≈5:1 on marble) */
+  --color-line: rgb(9 40 62 / 0.08);
+  --color-line-2: rgb(9 40 62 / 0.14);
+
+  --color-aegean: #0b4f7c;
+  --color-aegean-700: #093f63;
+  --color-aegean-500: #1f6a9e;
+  --color-aegean-300: #7fb2d6;
+  --color-aegean-100: #d7e9f6;
+  --color-glacier: #eaf4ff;
+  --color-midnight: #09283e;
+  --color-gold: #d4af6a;         /* decorative only — never essential text */
+  --color-gold-ink: #85652a;     /* gold that passes 4.5:1 for small labels */
+  --color-gold-100: #f6eedd;
+
+  --color-ok: #127a52;
+  --color-ok-100: #e1f3ea;
+  --color-warn: #a8620a;
+  --color-warn-100: #fbefd9;
+  --color-danger: #b8322a;
+  --color-danger-100: #fbe4e1;
+  --color-live: #1a7fd0;
+
+  /* map */
+  --color-map-land: #f0f1ed;
+  --color-map-block: #e6e8e3;
+  --color-map-park: #d9e7d6;
+  --color-map-water: #cfe2f1;
+  --color-map-road: #ffffff;
+  --color-map-casing: #dcded9;
+
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: var(--font-newsreader), "Iowan Old Style", Georgia, serif;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-2xl: 28px;
+
+  --shadow-soft: 0 1px 1px 0.5px rgb(9 40 62 / 0.03), 0 3px 3px 1.5px rgb(9 40 62 / 0.03),
+    0 6px 6px -3px rgb(9 40 62 / 0.04), 0 12px 12px -6px rgb(9 40 62 / 0.04),
+    0 24px 24px -12px rgb(9 40 62 / 0.05);
+  --shadow-lift: 0 2px 4px rgb(9 40 62 / 0.04), 0 12px 32px -8px rgb(9 40 62 / 0.16),
+    0 32px 64px -24px rgb(9 40 62 / 0.18);
+
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0.05, 0.36, 1);
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* z-index scale */
+  --z-sticky: 10;
+  --z-nav: 20;
+  --z-sheet-backdrop: 30;
+  --z-sheet: 40;
+  --z-toast: 50;
+  --z-dev: 60;
+  /* overridden inside mobile preview */
+  --app-h: 100dvh;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* floating bottom nav height + gap; pages pad bottom by this on mobile */
+  --nav-clear: calc(88px + var(--safe-bottom));
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html { background: var(--color-marble); }
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-marble);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01", "ss03";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
+h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
+p { text-wrap: pretty; }
+.tnum { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--color-aegean-500); outline-offset: 2px; border-radius: 6px; }
+
+/* ───────── Liquid Glass — nav, map overlays, sheets, toasts, FABs, hero modules ─────────
+   In @layer components so Tailwind utilities (absolute, rounded-*, etc.) still win. The ::after
+   draws a specular rim that is bright top-left and fades, like light catching a glass edge. */
+@layer components {
+  .glass, .glass-strong, .glass-aegean { position: relative; isolation: isolate; }
+  .glass::after, .glass-strong::after, .glass-aegean::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 1;
+    background: linear-gradient(150deg, rgb(255 255 255 / 1), rgb(255 255 255 / 0.25) 30%, rgb(255 255 255 / 0) 55%, rgb(255 255 255 / 0.55) 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+  }
+  .glass {
+    background:
+      radial-gradient(120% 80% at 15% 0%, rgb(255 255 255 / 0.55), transparent 60%),
+      linear-gradient(180deg, rgb(255 255 255 / 0.62), rgb(240 246 251 / 0.48));
+    -webkit-backdrop-filter: blur(22px) saturate(190%) brightness(1.04);
+    backdrop-filter: blur(22px) saturate(190%) brightness(1.04);
+    box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 -8px 16px -12px rgb(11 79 124 / 0.12),
+      0 1px 2px rgb(9 40 62 / 0.06), 0 12px 32px -10px rgb(9 40 62 / 0.22);
+  }
+  /* stronger tint where text sits on busy map/imagery */
+  .glass-strong {
+    background:
+      radial-gradient(120% 80% at 15% 0%, rgb(255 255 255 / 0.7), transparent 60%),
+      linear-gradient(180deg, rgb(255 255 255 / 0.88), rgb(246 249 252 / 0.8));
+    -webkit-backdrop-filter: blur(26px) saturate(190%);
+    backdrop-filter: blur(26px) saturate(190%);
+    box-shadow: inset 0 1px 1px #fff, 0 1px 2px rgb(9 40 62 / 0.06), 0 20px 48px -14px rgb(9 40 62 / 0.28);
+  }
+  /* luminous Aegean glass for the one hero module per screen */
+  .glass-aegean {
+    color: #fff;
+    background:
+      radial-gradient(80% 70% at 100% 0%, rgb(212 175 106 / 0.32), transparent 55%),
+      radial-gradient(90% 90% at 0% 0%, rgb(120 190 240 / 0.45), transparent 60%),
+      radial-gradient(120% 100% at 50% 120%, rgb(5 30 50 / 0.6), transparent 60%),
+      linear-gradient(160deg, #1d6aa3 0%, #0b4f7c 48%, #083a5c 100%);
+    box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.35), inset 0 -20px 40px -20px rgb(0 0 0 / 0.25),
+      0 2px 4px rgb(9 40 62 / 0.2), 0 24px 48px -18px rgb(11 79 124 / 0.6);
+  }
+  .glass-aegean::after { background: linear-gradient(150deg, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.08) 35%, transparent 60%, rgb(212 175 106 / 0.5)); }
+
+  .card {
+    background: linear-gradient(180deg, #fff, #fdfdfc);
+    border: 1px solid rgb(9 40 62 / 0.07);
+    border-radius: var(--radius-xl);
+    box-shadow: inset 0 1px 0 #fff, 0 0 0 0.5px rgb(9 40 62 / 0.02), var(--shadow-soft);
+  }
+  a.card, button.card { transition: transform 0.3s var(--ease-out-expo), box-shadow 0.3s var(--ease-out-expo); }
+  a.card:hover, button.card:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 #fff, var(--shadow-lift); }
+
+  /* ambient app sky: aegean glow + a warm gold leak at the top of every screen, fading into marble */
+  .app-bg {
+    background:
+      radial-gradient(70% 340px at 85% -60px, rgb(212 175 106 / 0.18), transparent 70%),
+      radial-gradient(90% 420px at 10% -120px, rgb(127 178 214 / 0.38), transparent 70%),
+      radial-gradient(60% 300px at 50% -80px, rgb(234 244 255 / 0.9), transparent 75%),
+      var(--color-marble);
+  }
+  /* editorial display title used in app headers */
+  .title-display { font-family: var(--font-display); font-weight: 400; letter-spacing: -0.025em; line-height: 1.04; }
+  /* sweeping highlight on primary buttons */
+  .shine { overflow: hidden; }
+  .shine::before {
+    content: ""; position: absolute; inset: 0; translate: -120% 0; pointer-events: none;
+    background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%);
+    transition: translate 0.7s var(--ease-out-expo);
+  }
+  .shine:hover::before { translate: 120% 0; }
+}
+
+/* ───────── App frame / secret mobile preview (Alt+Shift+K) ─────────
+   All app UI uses CONTAINER variants (@md: @3xl: @5xl:) against this container,
+   never viewport md:/lg:, so the preview genuinely switches to the mobile layout. */
+.app-frame { container: app / inline-size; min-height: var(--app-h); }
+.app-scroll { min-height: var(--app-h); }
+
+.preview-on {
+  background: radial-gradient(900px 500px at 50% 0%, #f4f8fb, transparent), radial-gradient(1200px 700px at 50% 110%, #dbe6ee, #e9eff3);
+  min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 24px 12px;
+}
+.device {
+  position: relative;
+  transform-origin: top left;
+  padding: 12px;
+  background: linear-gradient(145deg, #2b3640, #0f171e 40%, #1c262f);
+  box-shadow: inset 0 0 0 1.5px #46535e, inset 0 0 0 3px #0b1116, 0 2px 0 #56636e, 0 50px 90px -30px rgb(9 40 62 / 0.55), 0 20px 40px -20px rgb(9 40 62 / 0.35);
+}
+.device-btn { position: absolute; width: 3px; border-radius: 2px; background: linear-gradient(90deg, #1a232b, #3a4752); }
+.device-island { position: absolute; left: 50%; top: 11px; width: 125px; height: 36px; translate: -50% 0; border-radius: 999px; background: #000; z-index: 70; pointer-events: none; }
+.device-homebar { position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; translate: -50% 0; border-radius: 999px; background: rgb(9 40 62 / 0.85); z-index: 70; pointer-events: none; }
+.preview-on .app-frame {
+  min-height: 0;
+  overflow: hidden;
+  transform: translateZ(0);            /* fixed children pin to the device, not the window */
+  background: var(--color-marble);
+}
+.preview-on .app-scroll { height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Shared UI motion (the reduced-motion rule above freezes these) */
+@keyframes kx-ping { 0% { transform: scale(0.6); opacity: 0.5; } 80%, 100% { transform: scale(2.2); opacity: 0; } }
+@keyframes kx-flow { to { stroke-dashoffset: -32; } }
+/* map credits: required, but kept quiet */
+.maplibregl-ctrl-attrib { font-size: 9px !important; background: rgb(255 255 255 / 0.6) !important; border-radius: 999px !important; }
+.maplibregl-ctrl-attrib a { color: var(--color-ink-3) !important; }
+@keyframes kx-marquee { to { transform: translateX(-50%); } }
+@keyframes kx-comet-k { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+.kx-comet { animation: kx-comet-k 2.6s linear infinite; filter: drop-shadow(0 0 3px #7fc2ff); }
+.kx-beam { stroke-dashoffset: 100; animation: kx-comet-k 3.2s cubic-bezier(0.45, 0, 0.2, 1) infinite; }
+.kx-ping { animation: kx-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite; }
+.kx-flow { stroke-dasharray: 2 14; animation: kx-flow 1.2s linear infinite; }

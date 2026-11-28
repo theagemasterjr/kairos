@@ -1,26 +1,31 @@
 {
-  "name": "kairos-tmp",
-  "version": "0.1.0",
-  "private": true,
-  "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
-  },
-  "dependencies": {
-    "next": "16.4.6",
-    "react": "19.3.0",
-    "react-dom": "19.3.0"
-  },
-  "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "16.4.6",
-    "tailwindcss": "4.3.3",
-    "typescript": "^5"
-  }
+    "name":  "kairos-tmp",
+    "version":  "0.1.0",
+    "private":  true,
+    "scripts":  {
+                    "dev":  "next dev",
+                    "build":  "next build",
+                    "start":  "next start",
+                    "lint":  "eslint",
+                    "postinstall":  "node -e \"const f=require(\u0027fs\u0027);f.mkdirSync(\u0027public/maplibre\u0027,{recursive:true});for(const n of [\u0027maplibre-gl-worker.mjs\u0027,\u0027maplibre-gl-shared.mjs\u0027])f.copyFileSync(\u0027node_modules/maplibre-gl/dist/\u0027+n,\u0027public/maplibre/\u0027+n)\""
+                },
+    "dependencies":  {
+                         "lucide-react":  "^1.82.0",
+                         "maplibre-gl":  "^6.20.0",
+                         "motion":  "^14.14.0",
+                         "next":  "16.4.6",
+                         "react":  "19.3.0",
+                         "react-dom":  "19.3.0",
+                         "zustand":  "^5.1.0"
+                     },
+    "devDependencies":  {
+                            "@tailwindcss/turbopack":  "4.3.3",
+                            "@types/node":  "^20",
+                            "@types/react":  "^19",
+                            "@types/react-dom":  "^19",
+                            "eslint":  "^9",
+                            "eslint-config-next":  "16.4.6",
+                            "tailwindcss":  "4.3.3",
+                            "typescript":  "^5"
+                        }
 }
