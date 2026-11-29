@@ -1,10 +1,11 @@
 "use client";
 /* Real 3D map of the Stevenson High School area (MapLibre + OpenFreeMap vector tiles, no API key).
    Same props as before: world-unit points (lib/geo) are converted to lat/lng here. */
-/* eslint-disable react-hooks/set-state-in-effect, react-hooks/refs -- imperative map lifecycle; the map instance is read during render to project overlay pins */
+/* eslint-disable react-hooks/set-state-in-effect, react-hooks/refs -- imperative map lifecycle; pins are DOM markers positioned by maplibre */
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import type { Map as MlMap, LngLatBoundsLike, GeoJSONSource } from "maplibre-gl";
+import { createPortal } from "react-dom";
+import type { Map as MlMap, LngLatBoundsLike, GeoJSONSource, Marker as MlMarker } from "maplibre-gl";
 import { Box, GraduationCap, House, LocateFixed, Minus, Plus, User } from "lucide-react";
 import { ORIGIN, pathLength, toLngLat } from "@/lib/geo";
 import type { Point } from "@/lib/types";
@@ -161,6 +162,67 @@ function MarkerGlyph({ kind, selected }: { kind: MarkerKind; selected: boolean }
 }
 const chip = "pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full glass-strong px-2.5 py-1 text-[12px] font-medium text-ink";
 
+/* ───────────────────────── 3D car (fill-extrusion, drawn in world units ≈ 9.66 m) ───────────────────────── */
+type Ml = typeof import("maplibre-gl");
+type Part = { f: number; b: number; l: number; r: number; base: number; top: number; color: string };
+// f/b = front/back along heading, l/r = left/right offsets (world units); base/top in metres. Oversized like a map icon.
+const CAR: Part[] = [
+  { f: -3.6, b: -5.6, l: -3.25, r: -1.9, base: 0, top: 11, color: "#0c1822" },  // wheels
+  { f: -3.6, b: -5.6, l: 1.9, r: 3.25, base: 0, top: 11, color: "#0c1822" },
+  { f: 5.6, b: 3.6, l: -3.25, r: -1.9, base: 0, top: 11, color: "#0c1822" },
+  { f: 5.6, b: 3.6, l: 1.9, r: 3.25, base: 0, top: 11, color: "#0c1822" },
+  { f: 7, b: -7, l: -3, r: 3, base: 4, top: 15, color: "#0b4f7c" },             // chassis
+  { f: 7, b: 5.2, l: -2.9, r: 2.9, base: 15, top: 18, color: "#0d5a8c" },       // hood (sits lower than the cabin)
+  { f: 5.2, b: -7, l: -3, r: 3, base: 15, top: 22, color: "#0b4f7c" },          // upper body
+  { f: 7.4, b: 7, l: -3, r: 3, base: 4, top: 9, color: "#09283e" },            // bumpers
+  { f: -7, b: -7.4, l: -3, r: 3, base: 4, top: 9, color: "#09283e" },
+  { f: 7.25, b: 6.6, l: -2.6, r: -1.2, base: 11, top: 17, color: "#ffe6a6" },   // headlights
+  { f: 7.25, b: 6.6, l: 1.2, r: 2.6, base: 11, top: 17, color: "#ffe6a6" },
+  { f: -6.6, b: -7.25, l: -2.6, r: -1.4, base: 12, top: 17, color: "#d2453a" }, // tail lights
+  { f: -6.6, b: -7.25, l: 1.4, r: 2.6, base: 12, top: 17, color: "#d2453a" },
+  { f: 3.6, b: 2.4, l: -2.5, r: 2.5, base: 22, top: 27, color: "#1d4766" },     // windshield step
+  { f: 2.6, b: -4.6, l: -2.55, r: 2.55, base: 22, top: 34, color: "#17374f" },  // glass cabin
+  { f: 2.1, b: -4.1, l: -2.2, r: 2.2, base: 34, top: 37, color: "#eef5fb" },    // roof
+];
+function carData(p: Point, heading: number) {
+  const h = (heading * Math.PI) / 180, fx = Math.cos(h), fy = Math.sin(h), rx = -fy, ry = fx;
+  const at = (a: number, s: number) => toLngLat({ x: p.x + fx * a + rx * s, y: p.y + fy * a + ry * s });
+  return {
+    type: "FeatureCollection" as const,
+    features: CAR.map((c) => ({
+      type: "Feature" as const,
+      properties: { base: c.base, top: c.top, color: c.color },
+      geometry: { type: "Polygon" as const, coordinates: [[at(c.f, c.l), at(c.f, c.r), at(c.b, c.r), at(c.b, c.l), at(c.f, c.l)]] },
+    })),
+  };
+}
+const pointFc = (p: Point) => ({ type: "FeatureCollection" as const, features: [{ type: "Feature" as const, properties: {}, geometry: { type: "Point" as const, coordinates: toLngLat(p) } }] });
+
+function addCarLayers(map: MlMap) {
+  map.addSource("k-car", { type: "geojson", data: fc([]) });
+  map.addSource("k-car-pt", { type: "geojson", data: fc([]) });
+  map.addLayer({ id: "k-car-halo", type: "circle", source: "k-car-pt", paint: { "circle-pitch-alignment": "map", "circle-color": "#1f6a9e", "circle-opacity": 0.16, "circle-blur": 0.5, "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 12, 6, 16, 70, 18, 280] } });
+  map.addLayer({ id: "k-car-shadow", type: "circle", source: "k-car-pt", paint: { "circle-pitch-alignment": "map", "circle-color": "#09283e", "circle-opacity": 0.28, "circle-blur": 0.8, "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 12, 2.5, 16, 30, 18, 120] } });
+  map.addLayer({ id: "k-car", type: "fill-extrusion", source: "k-car", paint: { "fill-extrusion-color": ["get", "color"], "fill-extrusion-base": ["get", "base"], "fill-extrusion-height": ["get", "top"], "fill-extrusion-opacity": 1, "fill-extrusion-vertical-gradient": true } });
+}
+
+/** A DOM pin positioned by maplibre itself, so it moves in the same frame as the map (no lag while panning). */
+function Pin({ ml, map, at, z, children }: { ml: Ml; map: MlMap; at: [number, number]; z: number; children: ReactNode }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  if (!box.current) box.current = document.createElement("div");
+  const el = box.current;
+  const mk = useRef<MlMarker | null>(null);
+  useEffect(() => {
+    const m = new ml.Marker({ element: el, anchor: "center" }).setLngLat(at).addTo(map);
+    mk.current = m;
+    return () => { m.remove(); mk.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- position synced below
+  }, [ml, map, el]);
+  useEffect(() => { mk.current?.setLngLat(at); }, [at]);
+  useEffect(() => { el.style.zIndex = String(z); }, [el, z]);
+  return createPortal(children, el);
+}
+
 /* ───────────────────────── component ───────────────────────── */
 export default function MockMap({
   routes = [], markers = [], vehicle, fit, interactive = false, follow = false, onMarkerSelect, selectedId,
@@ -168,9 +230,9 @@ export default function MockMap({
 }: MockMapProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const holder = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<MlMap | null>(null);
+  const [inst, setInst] = useState<{ ml: Ml; map: MlMap } | null>(null);
+  const map = inst?.map ?? null;
   const [ready, setReady] = useState(false);
-  const [, setTick] = useState(0);
   const [following, setFollowing] = useState(follow);
   const [is3d, setIs3d] = useState(true);
   useEffect(() => { setFollowing(follow); }, [follow]);
@@ -185,56 +247,54 @@ export default function MockMap({
     const lng = ll.map((p) => p[0]), lat = ll.map((p) => p[1]);
     return [[Math.min(...lng), Math.min(...lat)], [Math.max(...lng), Math.max(...lat)]];
   };
-  const frame = (map: MlMap, instant = false) => {
+  const frame = (m: MlMap, instant = false) => {
     const b = bounds();
     const opts = { padding, pitch: is3d ? pitch : 0, bearing: is3d ? BEARING : 0, duration: instant ? 0 : 900, maxZoom: 16.2 };
     try {
       // fit flat, then tilt: fitBounds alone can drop the pitch
-      const cam = b ? map.cameraForBounds(b, { padding, bearing: opts.bearing, maxZoom: opts.maxZoom }) : null;
-      map.easeTo({ center: cam?.center ?? [ORIGIN.lng, ORIGIN.lat], zoom: Math.max(13.4, (cam?.zoom ?? 13.6) + (is3d ? 0.5 : 0)), pitch: opts.pitch, bearing: opts.bearing, padding, duration: opts.duration });
+      const cam = b ? m.cameraForBounds(b, { padding, bearing: opts.bearing, maxZoom: opts.maxZoom }) : null;
+      m.easeTo({ center: cam?.center ?? [ORIGIN.lng, ORIGIN.lat], zoom: Math.max(13.4, (cam?.zoom ?? 13.6) + (is3d ? 0.5 : 0)), pitch: opts.pitch, bearing: opts.bearing, padding, duration: opts.duration });
     } catch {}
   };
 
   // create the map once
   useEffect(() => {
     let alive = true;
-    let map: MlMap | null = null;
+    let m: MlMap | null = null;
     import("maplibre-gl").then((ml) => {
       if (!alive || !holder.current) return;
       // the ESM build loads its worker by URL; it's copied to /public/maplibre by the postinstall script
       if (!ml.getWorkerUrl()) ml.setWorkerUrl(new URL("/maplibre/maplibre-gl-worker.mjs", window.location.href).href);
-      const m = new ml.Map({
+      m = new ml.Map({
         container: holder.current, style: STYLE_URL, center: [ORIGIN.lng, ORIGIN.lat], zoom: 13.5,
         pitch, bearing: BEARING, interactive, attributionControl: { compact: true }, maxPitch: 70,
         canvasContextAttributes: { antialias: true },
       } as ConstructorParameters<typeof ml.Map>[0]);
-      map = m;
-      mapRef.current = m;
-      m.on("style.load", () => { restyle(m); addRouteLayers(m); setReady(true); });
-      m.on("move", () => setTick((t) => t + 1));
-      m.on("dragstart", () => setFollowing(false));
-      m.on("wheel", () => setFollowing(false));
-      const ro = new ResizeObserver(() => m.resize());
+      const mm = m;
+      setInst({ ml, map: mm });
+      mm.on("style.load", () => { restyle(mm); addRouteLayers(mm); addCarLayers(mm); setReady(true); });
+      mm.on("idle", () => wrap.current?.setAttribute("data-idle", "1"));
+      mm.on("dragstart", () => setFollowing(false));
+      mm.on("wheel", () => setFollowing(false));
+      const ro = new ResizeObserver(() => mm.resize());
       ro.observe(holder.current);
-      m.once("remove", () => ro.disconnect());
+      mm.once("remove", () => ro.disconnect());
     });
-    return () => { alive = false; map?.remove(); mapRef.current = null; setReady(false); };
+    return () => { alive = false; m?.remove(); setInst(null); setReady(false); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- create once; props sync below
   }, []);
 
   // route data
   const data = useMemo(() => routeData(routes), [routes]);
   useEffect(() => {
-    const map = mapRef.current;
     if (!ready || !map) return;
     (map.getSource("k-rest") as GeoJSONSource | undefined)?.setData(data.rest);
     (map.getSource("k-done") as GeoJSONSource | undefined)?.setData(data.done);
     (map.getSource("k-muted") as GeoJSONSource | undefined)?.setData(data.muted);
-  }, [ready, data]);
+  }, [ready, map, data]);
 
   // light sweep along the remaining route
   useEffect(() => {
-    const map = mapRef.current;
     if (!ready || !map || !data.rest.features.length) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let raf = 0, last = 0;
@@ -246,33 +306,50 @@ export default function MockMap({
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [ready, data.rest.features.length]);
+  }, [ready, map, data.rest.features.length]);
+
+  // 3D car: glide from where it is to the new position/heading instead of jumping
+  const carAt = useRef<{ p: Point; h: number } | null>(null);
+  const labelMk = useRef<MlMarker | null>(null);
+  const vx = vehicle?.point.x, vy = vehicle?.point.y, vh = vehicle?.heading;
+  useEffect(() => {
+    if (!ready || !map) return;
+    const car = map.getSource("k-car") as GeoJSONSource | undefined, pt = map.getSource("k-car-pt") as GeoJSONSource | undefined;
+    if (vx === undefined || vy === undefined || vh === undefined) { car?.setData(fc([])); pt?.setData(fc([])); carAt.current = null; return; }
+    const to = { p: { x: vx, y: vy }, h: vh };
+    const from = carAt.current ?? to;
+    const dh = ((((to.h - from.h) % 360) + 540) % 360) - 180; // shortest turn
+    const far = Math.hypot(to.p.x - from.p.x, to.p.y - from.p.y) > 120; // teleport, don't slide across town
+    const dur = far || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 900;
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const k = dur ? Math.min(1, (now - t0) / dur) : 1, e = 1 - Math.pow(1 - k, 3);
+      const cur = { p: { x: from.p.x + (to.p.x - from.p.x) * e, y: from.p.y + (to.p.y - from.p.y) * e }, h: from.h + dh * e };
+      carAt.current = cur;
+      car?.setData(carData(cur.p, cur.h));
+      pt?.setData(pointFc(cur.p));
+      labelMk.current?.setLngLat(toLngLat(cur.p));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [ready, map, vx, vy, vh]);
 
   // camera: fit when the framed set / padding changes
   useEffect(() => {
-    const map = mapRef.current;
     if (!ready || !map || following) return;
     frame(map, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, fitKey, padding, is3d]);
+  }, [ready, map, fitKey, padding, is3d]);
 
   // follow the vehicle
   useEffect(() => {
-    const map = mapRef.current;
-    if (!ready || !map || !following || !vehicle) return;
-    map.easeTo({ center: toLngLat(vehicle.point), zoom: 15.6, padding, pitch: is3d ? 60 : 0, bearing: is3d ? BEARING : 0, duration: 700 });
-  }, [ready, following, vehicle, padding, is3d]);
+    if (!ready || !map || !following || vx === undefined || vy === undefined) return;
+    map.easeTo({ center: toLngLat({ x: vx, y: vy }), zoom: 15.6, padding, pitch: is3d ? 60 : 0, bearing: is3d ? BEARING : 0, duration: 900 });
+  }, [ready, map, following, vx, vy, padding, is3d]);
 
-  const map = mapRef.current;
-  const proj = (p: Point) => {
-    if (!map || !ready) return null;
-    const s = map.project(toLngLat(p));
-    return { x: s.x, y: s.y };
-  };
   const stop = (e: RPointerEvent) => e.stopPropagation();
-  const w = wrap.current?.clientWidth ?? 0, h = wrap.current?.clientHeight ?? 0;
-  const vp = vehicle ? proj(vehicle.point) : null;
-  const rot = vehicle ? vehicle.heading - (map?.getBearing() ?? 0) : 0;
 
   return (
     <div
@@ -284,56 +361,35 @@ export default function MockMap({
       {/* loading shimmer until tiles arrive */}
       {!ready && <div aria-hidden className="absolute inset-0 animate-pulse bg-[linear-gradient(120deg,#eef1f3,#f6f7f5,#eef1f3)]" />}
       {/* atmosphere */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(140%_120%_at_50%_40%,transparent_62%,rgb(9_40_62/0.12))]" />
+      <div aria-hidden className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(140%_120%_at_50%_40%,transparent_62%,rgb(9_40_62/0.12))]" />
 
-      <div className="pointer-events-none absolute inset-0">
-        {markers.map((m) => {
-          const s = proj(m.point);
-          if (!s || s.x < -80 || s.y < -80 || s.x > w + 80 || s.y > h + 80) return null;
-          const sel = m.id === selectedId;
-          const inner = (
-            <span className="relative grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center">
-              <MarkerGlyph kind={m.kind} selected={sel} />
-              {m.label && <span className={cx(chip, "top-[calc(50%+18px)]")}>{m.label}</span>}
-            </span>
-          );
-          return (
-            <div key={m.id} className="absolute left-0 top-0" style={{ transform: `translate3d(${s.x}px,${s.y}px,0)`, zIndex: sel ? 3 : 1 }}>
-              {onMarkerSelect ? (
-                <button type="button" aria-label={m.label ?? m.kind} aria-pressed={sel} onPointerDown={stop} onClick={() => onMarkerSelect(m.id)} className="pointer-events-auto block rounded-full">{inner}</button>
-              ) : inner}
-            </div>
-          );
-        })}
-
-        {vehicle && vp && (
-          <div className="absolute left-0 top-0 z-[4]" style={{ transform: `translate3d(${vp.x}px,${vp.y}px,0)`, transition: "transform 240ms linear" }}>
-            <div className="relative -translate-x-1/2 -translate-y-1/2" role="img" aria-label={vehicle.label ?? "Vehicle"}>
-              <span aria-hidden className="absolute left-1/2 top-1/2 h-[130px] w-[130px]" style={{ transform: `translate(-50%,-50%) rotate(${rot}deg)` }}>
-                <span className="absolute left-1/2 top-1/2 h-[76px] w-[70px] -translate-y-1/2 [clip-path:polygon(0_50%,100%_0,100%_100%)] bg-[radial-gradient(70%_60%_at_0%_50%,rgb(31_106_158/0.45),transparent_75%)]" />
-              </span>
-              <span className="kx-ping absolute inset-0 rounded-full bg-aegean/35" />
-              <span className="relative grid size-12 place-items-center rounded-full bg-white shadow-[0_0_0_4px_rgb(255_255_255/0.6),0_8px_20px_-4px_rgb(11_79_124/0.6),inset_0_-2px_4px_rgb(11_79_124/0.12)]">
-                <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden style={{ transform: `rotate(${rot}deg)`, transition: "transform 400ms cubic-bezier(0.16,1,0.3,1)" }}>
-                  <rect x="2.5" y="6.5" width="19" height="11" rx="5" fill="var(--color-aegean)" />
-                  <rect x="6.5" y="8.8" width="4.8" height="6.4" rx="1.6" fill="#fff" opacity="0.35" />
-                  <path d="M13.6 8.6l3.2 1.5v3.8l-3.2 1.5z" fill="#fff" opacity="0.9" />
-                  <circle cx="20.6" cy="9" r="0.9" fill="var(--color-gold)" />
-                  <circle cx="20.6" cy="15" r="0.9" fill="var(--color-gold)" />
-                </svg>
-              </span>
-              {vehicle.label && <span className={cx(chip, "top-full mt-1")}>{vehicle.label}</span>}
-            </div>
-          </div>
-        )}
-      </div>
+      {ready && inst && markers.map((m) => {
+        const sel = m.id === selectedId;
+        const inner = (
+          <span className="relative grid size-11 place-items-center">
+            <MarkerGlyph kind={m.kind} selected={sel} />
+            {m.label && <span className={cx(chip, "top-[calc(50%+18px)]")}>{m.label}</span>}
+          </span>
+        );
+        return (
+          <Pin key={m.id} ml={inst.ml} map={inst.map} at={toLngLat(m.point)} z={sel ? 3 : 1}>
+            {onMarkerSelect ? (
+              <button type="button" aria-label={m.label ?? m.kind} aria-pressed={sel} onClick={() => onMarkerSelect(m.id)} className="block cursor-pointer rounded-full">{inner}</button>
+            ) : <span className="pointer-events-none block">{inner}</span>}
+          </Pin>
+        );
+      })}
+      {ready && inst && vehicle?.label && (
+        <VehicleLabel ml={inst.ml} map={inst.map} at={toLngLat(carAt.current?.p ?? vehicle.point)} onMarker={(m) => { labelMk.current = m; }} label={vehicle.label} />
+      )}
+      {vehicle && <span className="sr-only" role="img" aria-label={vehicle.label ?? "Vehicle on the map"} />}
 
       {children && (
         <div className="pointer-events-none absolute inset-0 z-[5] [&>*]:pointer-events-auto" onPointerDown={stop}>{children}</div>
       )}
 
       {interactive && (
-        <div onPointerDown={stop} className={cx("glass absolute bottom-3 right-3 z-[6] flex flex-col rounded-full p-0.5", controlsClassName)}>
+        <div onPointerDown={stop} className={cx("liquid absolute bottom-3 right-3 z-[6] flex flex-col rounded-full p-0.5", controlsClassName)}>
           {([
             ["Zoom in", <Plus key="p" className="size-5" />, () => map?.zoomIn()],
             ["Zoom out", <Minus key="m" className="size-5" />, () => map?.zoomOut()],
@@ -346,4 +402,15 @@ export default function MockMap({
       )}
     </div>
   );
+}
+
+function VehicleLabel({ ml, map, at, onMarker, label }: { ml: Ml; map: MlMap; at: [number, number]; onMarker: (m: MlMarker | null) => void; label: string }) {
+  const [el] = useState(() => document.createElement("div"));
+  useEffect(() => {
+    const m = new ml.Marker({ element: el, anchor: "top", offset: [0, 26] }).setLngLat(at).addTo(map);
+    onMarker(m);
+    return () => { m.remove(); onMarker(null); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the car animation moves it
+  }, [ml, map, el]);
+  return createPortal(<span className="pointer-events-none block whitespace-nowrap rounded-full glass-strong px-2.5 py-1 text-[12px] font-medium text-ink">{label}</span>, el);
 }

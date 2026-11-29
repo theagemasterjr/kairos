@@ -8,7 +8,7 @@ import { SkyArcs } from "@/components/parent/home";
 import { EASE, Reveal, h2 } from "./bits";
 import { Screen } from "./HowItWorks";
 import Phone from "./Phone";
-import RideScreen, { FRAMES } from "./RideScreen";
+import RideScreen from "./RideScreen";
 import { CAR, DRIVER, NEIGHBORS } from "./sample";
 
 function Chat() {
@@ -58,7 +58,7 @@ function Arrived() {
 const SLIDES: { title: string; body: string; screen: ReactNode }[] = [
   { title: "Circles near you", body: "Ranked by route overlap", screen: <Screen step="discover" /> },
   { title: "One-tap assignments", body: "Fair, weekly, confirmed", screen: <Screen step="coordinate" /> },
-  { title: "Live ride", body: "ETA you can trust at a glance", screen: <RideScreen frame={FRAMES[6]} loop={0} className="pt-11" mapClass="h-[260px]" /> },
+  { title: "Live ride", body: "ETA you can trust at a glance", screen: <RideScreen className="pt-11" mapClass="h-[260px]" /> },
   { title: "Student arrival", body: "Exactly where to go", screen: <Arrived /> },
   { title: "Ride chat", body: "Guardian-visible by design", screen: <Chat /> },
 ];

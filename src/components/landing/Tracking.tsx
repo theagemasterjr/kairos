@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
 import { Pause, Play } from "lucide-react";
 import EtaHero from "@/components/ride/EtaHero";
@@ -7,20 +7,16 @@ import RideTimeline from "@/components/ride/RideTimeline";
 import Chip from "@/components/ui/Chip";
 import { cx } from "@/components/ui/cx";
 import type { RideStatus } from "@/lib/types";
-import { RideMap, frameOf, useRide } from "./RideScreen";
+import { FRAMES, MapShot } from "./RideScreen";
 import { EASE, Reveal, Wrap, h2 } from "./bits";
 
-const STAGES: { status: RideStatus; label: string; note: string; time: string }[] = [
-  { status: "departed", label: "Departed", note: "Mrs. Patel left home", time: "5:24 PM" },
-  { status: "approaching", label: "Arriving", note: "Arriving at pickup in 3 min", time: "5:31 PM" },
-  { status: "picked_up", label: "Picked up", note: "Theo is in the car", time: "5:34 PM" },
-  { status: "in_transit", label: "In transit", note: "Heading to Stevenson High", time: "5:40 PM" },
-  { status: "dropped_off", label: "Dropped off", note: "Theo arrived at school", time: "5:49 PM" },
+const STAGES: { status: RideStatus; label: string; note: string; time: string; f: number }[] = [
+  { status: "departed", label: "Departed", note: "Mrs. Patel left home", time: "5:24 PM", f: 3 },
+  { status: "approaching", label: "Arriving", note: "Arriving at pickup in 3 min", time: "5:31 PM", f: 7 },
+  { status: "picked_up", label: "Picked up", note: "Theo is in the car", time: "5:34 PM", f: 11 },
+  { status: "in_transit", label: "In transit", note: "Heading to Stevenson High", time: "5:40 PM", f: 20 },
+  { status: "dropped_off", label: "Dropped off", note: "Theo arrived at school", time: "5:49 PM", f: 30 },
 ];
-const rank = (s: RideStatus) => {
-  const i = STAGES.findIndex((x) => x.status === s);
-  return s === "arrived" ? 1 : i;
-};
 
 /** Section 5 — scripted live ride with a stage timeline and the notifications guardians receive. */
 export default function Tracking() {
@@ -28,8 +24,14 @@ export default function Tracking() {
   const inView = useInView(ref, { margin: "-15% 0px" });
   const reduce = useReducedMotion();
   const [playing, setPlaying] = useState(true);
-  const { frame, loop, jump } = useRide(inView && playing && !reduce, 5);
-  const at = rank(frame.status);
+  const [at, setAt] = useState(1);
+  useEffect(() => {
+    if (!inView || !playing || reduce) return;
+    const id = setInterval(() => setAt((i) => (i + 1) % STAGES.length), 2800);
+    return () => clearInterval(id);
+  }, [inView, playing, reduce]);
+  const stage = STAGES[at];
+  const frame = FRAMES[stage.f];
   const times: Partial<Record<RideStatus, string>> = {};
   STAGES.forEach((s, i) => { if (i <= at) times[s.status] = s.time; });
   if (at >= 1) times.confirmed = "5:20 PM";
@@ -48,11 +50,16 @@ export default function Tracking() {
 
       <Reveal delay={0.05} className="mt-12">
         <div ref={ref} className="card grid overflow-hidden @5xl:grid-cols-[1.35fr_1fr]">
-          <RideMap frame={frame} loop={loop} className="h-[420px] @5xl:h-[560px]">
-            <div className="absolute inset-x-3 bottom-3 @3xl:right-auto @3xl:w-[340px]">
+          <div className="relative h-[420px] @5xl:h-auto @5xl:min-h-[560px]">
+            <AnimatePresence initial={false}>
+              <motion.div key={stage.status} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.6, ease: EASE }}>
+                <MapShot src={`/landing/track-${stage.status}.png`} alt={`Map: ride stage ${stage.label}`} className="h-full" />
+              </motion.div>
+            </AnimatePresence>
+            <div className="absolute inset-x-3 bottom-3 z-[2] @3xl:right-auto @3xl:w-[340px]">
               <EtaHero tone="aegean" minutes={frame.minutes} arrivalLabel={frame.arrival} label={frame.label} status={frame.status} progress={frame.p} />
             </div>
-          </RideMap>
+          </div>
 
           <div className="flex flex-col gap-6 p-5 @3xl:p-7">
             <div className="flex items-center justify-between gap-3">
@@ -71,7 +78,7 @@ export default function Tracking() {
 
             <div className="flex flex-wrap gap-2" role="group" aria-label="Jump to a stage">
               {STAGES.map((s, i) => (
-                <Chip key={s.status} selected={at === i} onClick={() => { setPlaying(false); jump(frameOf(s.status)); }} className="min-h-11 px-3.5 text-[14px]">
+                <Chip key={s.status} selected={at === i} onClick={() => { setPlaying(false); setAt(i); }} className="min-h-11 px-3.5 text-[14px]">
                   {s.label}
                 </Chip>
               ))}

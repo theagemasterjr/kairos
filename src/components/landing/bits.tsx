@@ -154,6 +154,8 @@ const TONES = {
   solid: "shine relative bg-[linear-gradient(180deg,#1b6699,#0b4f7c_55%,#0a4570)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_1px_2px_rgb(9_40_62/0.3),0_12px_28px_-10px_rgb(11_79_124/0.7)] hover:brightness-110",
   quiet: "border border-line-2 bg-white text-ink hover:bg-marble",
   glass: "glass text-ink hover:brightness-[1.03]",
+  liquid: "liquid text-ink duration-300 hover:scale-[1.04]",
+  "liquid-aegean": "liquid liquid-aegean duration-300 hover:scale-[1.04]",
 } as const;
 
 export function LinkPill({

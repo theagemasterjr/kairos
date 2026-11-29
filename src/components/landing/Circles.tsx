@@ -1,11 +1,10 @@
 "use client";
 import { useState } from "react";
-import { motion } from "motion/react";
-import MockMap from "@/components/map/MockMap";
+import { AnimatePresence, motion } from "motion/react";
 import { AvatarStack } from "@/components/ui/Avatar";
 import { cx } from "@/components/ui/cx";
-import { routeBetween } from "@/lib/geo";
-import { CIRCLES, NEIGHBORS, YOU, type SampleCircle } from "./sample";
+import { CIRCLES, NEIGHBORS, type SampleCircle } from "./sample";
+import { MapShot } from "./RideScreen";
 import { Reveal, Wrap, h2 } from "./bits";
 
 export function CircleRow({ c, rank, selected, onSelect, compact }: { c: SampleCircle; rank: number; selected?: boolean; onSelect?: () => void; compact?: boolean }) {
@@ -72,18 +71,13 @@ export default function Discovery() {
               Request to join and existing member families vote. Nobody is added without approval.
             </p>
           </div>
-          <MockMap
-            className="h-[340px] @5xl:h-auto @5xl:min-h-[420px]"
-            routes={[{ points: routeBetween(YOU, cur.point) }]}
-            markers={[
-              { id: "you", point: YOU, kind: "home", label: "Your area" },
-              ...CIRCLES.map((c) => ({ id: c.id, point: c.point, kind: "activity" as const, label: c.id === sel ? c.hood : undefined })),
-            ]}
-            selectedId={sel}
-            onMarkerSelect={(id) => id !== "you" && setSel(id)}
-            fit={[YOU, ...CIRCLES.map((c) => c.point)]}
-            fitPadding={56}
-          />
+          <div className="relative h-[340px] @5xl:h-auto @5xl:min-h-[420px]">
+            <AnimatePresence initial={false}>
+              <motion.div key={cur.id} className="absolute inset-0" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
+                <MapShot src={`/landing/circle-${cur.id}.png`} alt={`Map: route from your area to the ${cur.name} circle in ${cur.hood}`} className="h-full [&_img]:object-[60%_50%]" />
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </div>
       </Reveal>
     </Wrap>

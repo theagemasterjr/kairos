@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { CheckCircle2, LocateFixed, MessageCircle, ThumbsUp } from "lucide-react";
+import { CheckCircle2, LocateFixed, Maximize2, MessageCircle, Minimize2, ThumbsUp } from "lucide-react";
 import MockMap from "@/components/map/MockMap";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
@@ -21,6 +21,7 @@ export default function StudentLive() {
   const me = currentUser(s);
   const [chat, setChat] = useState(false);
   const [follow, setFollow] = useState(true);
+  const [mini, setMini] = useState(false);
 
   const v = useMemo(() => {
     if (!me) return null;
@@ -78,7 +79,7 @@ export default function StudentLive() {
         fit={live.route}
         controlsClassName="top-[calc(var(--safe-top)+72px)] bottom-auto"
       >
-        <div className="glass-strong absolute inset-x-3 top-[calc(var(--safe-top)+12px)] flex items-center gap-2 rounded-full p-1.5 pl-3">
+        <div className="glass-strong absolute inset-x-3 top-[calc(var(--safe-top)+12px)] @5xl:right-auto @5xl:w-[420px] flex items-center gap-2 rounded-full p-1.5 pl-3">
           <StatusPill status={ride.status} />
           <p className="min-w-0 flex-1 truncate text-[12px] text-ink-2">Simulated location · ride-only</p>
           <button
@@ -89,7 +90,15 @@ export default function StudentLive() {
           </button>
         </div>
 
-        <div className="glass-strong absolute inset-x-3 bottom-3 space-y-3 rounded-[28px] p-4">
+        {mini ? (
+          <button type="button" onClick={() => setMini(false)} aria-label="Show ride details" className="glass-strong absolute bottom-3 left-3 right-3 flex items-center gap-3 rounded-full py-2 pl-2 pr-4 text-left @5xl:right-auto">
+            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-[linear-gradient(160deg,#1d6aa3,#0b4f7c)] text-white"><span className="text-[17px] font-bold leading-none tnum">{Math.max(0, e.minutes)}<span className="block text-[9px] font-semibold opacity-80">min</span></span></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold text-ink">{label}</span><span className="block truncate text-[13px] text-ink-3 tnum">Arrives {e.arrivalLabel}</span></span>
+            <Maximize2 className="size-[18px] shrink-0 text-ink-2" aria-hidden />
+          </button>
+        ) : (
+        <div className="glass-strong absolute inset-x-3 bottom-3 space-y-3 rounded-[28px] p-4 @5xl:right-auto @5xl:w-[420px]">
+          <button type="button" onClick={() => setMini(true)} aria-label="Minimize ride details" title="Minimize" className="absolute right-3 top-3 z-[2] grid size-9 place-items-center rounded-full bg-white/70 text-ink-2 shadow-[inset_0_1px_0_#fff,0_1px_3px_rgb(9_40_62/0.12)] hover:bg-white hover:text-ink"><Minimize2 className="size-4" aria-hidden /></button>
           {phase === "done" ? (
             <div className="flex items-start gap-3">
               <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ok-100 text-ok"><CheckCircle2 className="size-6" aria-hidden /></span>
@@ -114,6 +123,7 @@ export default function StudentLive() {
           </div>
           <RideTimeline status={ride.status} orientation="horizontal" />
         </div>
+        )}
       </MockMap>
       <RideChatSheet threadId={v.threadId} title={v.activity.name} open={chat} onClose={() => setChat(false)} />
     </div>

@@ -1,11 +1,13 @@
 "use client";
-import { useEffect, type ComponentType, type ReactNode } from "react";
+import { useEffect, useMemo, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { CalendarDays, CircleUserRound, House, MessageCircle, Radio, Users, type LucideProps } from "lucide-react";
+import { CalendarDays, ChevronRight, CircleUserRound, House, MessageCircle, Radio, Users, type LucideProps } from "lucide-react";
 import { useHydrated, useKairos } from "@/lib/store";
 import type { Role, RideStatus } from "@/lib/types";
+import { activeRideFor, nextRide } from "@/lib/selectors";
+import { fmtTime, todayISO, addDays } from "@/lib/dates";
 import Avatar from "../ui/Avatar";
 import Logo from "../ui/Logo";
 import NotificationCenter from "../ui/NotificationCenter";
@@ -45,6 +47,30 @@ function LiveDot() {
   );
 }
 
+/** Sidebar glance: the next ride for this user, as the one luminous module in the rail. */
+function NextRideCard({ role }: { role: Role }) {
+  const s = useKairos();
+  const ride = useMemo(() => (s.currentUserId ? activeRideFor(s, s.currentUserId) ?? nextRide(s, s.currentUserId) : undefined), [s]);
+  if (!ride) return null;
+  const act = s.activities[ride.activityId];
+  const live = LIVE.includes(ride.status);
+  const t = todayISO();
+  const day = ride.date === t ? "Today" : ride.date === addDays(t, 1) ? "Tomorrow" : new Date(ride.date + "T12:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  return (
+    <Link href={live ? `/${role}/live` : `/${role}/schedule`}className="glass-aegean mt-6 block rounded-[22px] p-4 transition-transform duration-300 hover:-translate-y-0.5">
+      <span className="flex items-center justify-between text-[12px] font-medium text-white/75">
+        {live ? "Ride in progress" : "Next ride"}
+        {live && <span className="relative grid size-2.5 place-items-center"><span className="kx-ping absolute inset-0 rounded-full bg-white" /><span className="relative size-2 rounded-full bg-white" /></span>}
+      </span>
+      <span className="mt-1.5 block truncate text-[16px] font-semibold">{ride.direction === "dropoff" ? "Drop-off to" : "Pickup from"} {act?.name}</span>
+      <span className="mt-3 flex items-end justify-between">
+        <span className="text-[30px] font-semibold leading-none tracking-[-0.03em] tnum">{fmtTime(ride.time)}</span>
+        <span className="rounded-full bg-white/15 px-2.5 py-1 text-[12px] font-medium ring-1 ring-inset ring-white/25">{day}</span>
+      </span>
+    </Link>
+  );
+}
+
 export default function AppShell({ role, children }: { role: Role; children: ReactNode }) {
   const router = useRouter();
   const path = usePathname();
@@ -69,45 +95,67 @@ export default function AppShell({ role, children }: { role: Role; children: Rea
 
   return (
     <div className="app-bg flex min-h-[var(--app-h)] flex-col @5xl:flex-row">
-      {/* desktop sidebar */}
-      <aside className="sticky top-0 hidden h-[var(--app-h)] w-[264px] shrink-0 flex-col border-r border-white/70 bg-[linear-gradient(180deg,rgb(255_255_255/0.72),rgb(255_255_255/0.45))] px-4 py-5 backdrop-blur-xl @5xl:flex">
-        <div className="flex items-center justify-between px-2">
-          <Link href={`/${role}`} aria-label="Kairos home"><Logo size={28} /></Link>
-          <NotificationCenter />
+      {/* desktop sidebar: a floating liquid-glass rail */}
+      <aside className="sticky top-0 hidden h-[var(--app-h)] w-[288px] shrink-0 p-3 pr-0 @5xl:block">
+        <div className="sidebar relative flex h-full flex-col overflow-hidden rounded-[30px] px-3 pb-3 pt-5">
+          {/* ambient light inside the glass */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+            <div className="absolute -left-16 -top-20 size-64 rounded-full bg-[radial-gradient(circle,rgb(127_178_214/0.55),transparent_65%)] blur-2xl" />
+            <div className="absolute -bottom-24 -right-16 size-72 rounded-full bg-[radial-gradient(circle,rgb(212_175_106/0.32),transparent_65%)] blur-2xl" />
+            <svg viewBox="0 0 300 160" fill="none" className="absolute -bottom-2 left-1/2 w-[340px] -translate-x-1/2 opacity-60">
+              {[140, 110, 80, 50].map((r, i) => <path key={r} d={`M${150 - r} 160 A${r} ${r} 0 0 1 ${150 + r} 160`} stroke={i % 2 ? "#0b4f7c" : "#d4af6a"} strokeOpacity={i % 2 ? 0.08 : 0.35} />)}
+            </svg>
+          </div>
+
+          <div className="flex items-center justify-between px-2">
+            <Link href={`/${role}`} aria-label="Kairos home"><Logo size={30} /></Link>
+            <NotificationCenter />
+          </div>
+
+          <NextRideCard role={role} />
+
+          <p className="mt-6 px-3 text-[12px] font-medium text-ink-3">Menu</p>
+          <nav aria-label="Primary" className="mt-2 flex flex-col gap-1">
+            {items.map(({ href, label, icon: Icon, live }) => {
+              const on = isActive(path, href, role);
+              return (
+                <Link
+                  key={href} href={href} aria-current={on ? "page" : undefined}
+                  className={cx("group relative flex h-[52px] items-center gap-3 rounded-[18px] px-2 text-[15px] font-medium transition-colors", on ? "text-ink" : "text-ink-2 hover:text-ink")}
+                >
+                  {on && (
+                    <motion.span
+                      layoutId="nav-side" transition={spring}
+                      className="liquid absolute inset-0 rounded-[18px] bg-white/55"
+                    />
+                  )}
+                  <span className={cx(
+                    "relative grid size-9 place-items-center rounded-[12px] transition-[background,box-shadow,transform] duration-300 group-hover:-translate-y-px",
+                    on ? "bg-[linear-gradient(160deg,#2a7bb6,#0b4f7c_60%,#083a5c)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_6px_14px_-6px_rgb(11_79_124/0.8)]"
+                      : "bg-white/60 text-ink-2 shadow-[inset_0_1px_0_#fff,0_0_0_1px_var(--color-line)] group-hover:bg-white group-hover:text-aegean",
+                  )}>
+                    <Icon className="size-[18px]" strokeWidth={on ? 2.2 : 1.9} aria-hidden />
+                    {live && rideLive && <LiveDot />}
+                  </span>
+                  <span className="relative">{label}</span>
+                  {on && <motion.span layoutId="nav-side-dot" transition={spring} className="relative ml-auto mr-2 size-1.5 rounded-full bg-gold shadow-[0_0_0_3px_rgb(212_175_106/0.25)]" />}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <Link
+            href={`/${role}/profile`}
+            className="glass mt-auto flex items-center gap-3 rounded-[22px] p-2.5 transition-transform duration-300 hover:-translate-y-0.5"
+          >
+            <Avatar user={user} size="md" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-semibold text-ink">{user.firstName} {user.lastName}</span>
+              <span className="block text-[13px] text-ink-3">{role === "parent" ? "Parent" : "Student"} account</span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-ink-3" aria-hidden />
+          </Link>
         </div>
-        <nav aria-label="Primary" className="mt-8 flex flex-col gap-1">
-          {items.map(({ href, label, icon: Icon, live }) => {
-            const on = isActive(path, href, role);
-            return (
-              <Link
-                key={href} href={href} aria-current={on ? "page" : undefined}
-                className={cx("relative flex h-11 items-center gap-3 rounded-[12px] px-3 text-[15px] font-medium transition-colors", on ? "text-aegean" : "text-ink-2 hover:bg-ink/[0.04] hover:text-ink")}
-              >
-                {on && (
-                  <motion.span
-                    layoutId="nav-side" transition={spring}
-                    className="absolute inset-0 rounded-[12px] bg-white shadow-[0_1px_2px_rgb(9_40_62/0.08),inset_0_0_0_1px_var(--color-line)]"
-                  />
-                )}
-                <span className="relative">
-                  <Icon className="size-5" strokeWidth={on ? 2.2 : 1.8} aria-hidden />
-                  {live && rideLive && <LiveDot />}
-                </span>
-                <span className="relative">{label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-        <Link
-          href={`/${role}/profile`}
-          className="mt-auto flex items-center gap-3 rounded-[16px] p-2.5 transition-colors hover:bg-ink/[0.04]"
-        >
-          <Avatar user={user} size="md" />
-          <span className="min-w-0">
-            <span className="block truncate text-[15px] font-medium text-ink">{user.firstName} {user.lastName}</span>
-            <span className="block text-[13px] capitalize text-ink-3">{role}</span>
-          </span>
-        </Link>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">

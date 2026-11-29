@@ -6,7 +6,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import { cx } from "@/components/ui/cx";
 import { CircleRow } from "./Circles";
 import Phone from "./Phone";
-import RideScreen, { useRide } from "./RideScreen";
+import RideScreen from "./RideScreen";
 import { CIRCLES } from "./sample";
 import { ArchArcs, EASE, Reveal, h2 } from "./bits";
 
@@ -19,8 +19,7 @@ const STEPS: { value: Step; label: string; title: string; body: string }[] = [
 const ORDER = STEPS.map((s) => s.value);
 
 export function Screen({ step }: { step: Step }) {
-  const { frame, loop } = useRide(step === "track", 5);
-  if (step === "track") return <RideScreen frame={frame} loop={loop} className="pt-11" mapClass="h-[260px]" />;
+  if (step === "track") return <RideScreen className="pt-11" mapClass="h-[260px]" />;
   if (step === "discover") {
     return (
       <div className="px-3 pt-16">

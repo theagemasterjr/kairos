@@ -62,7 +62,7 @@ export default function ProfilePage() {
           <SkyArcs />
           <div aria-hidden className="absolute inset-0 opacity-30 [background-image:radial-gradient(rgb(11_79_124/0.25)_1px,transparent_1px)] [background-size:18px_18px] [mask-image:linear-gradient(90deg,transparent,#000)]" />
         </div>
-        <div className="flex flex-wrap items-end justify-between gap-4 px-5 pb-5 @5xl:px-7">
+        <div className="relative z-[2] flex flex-wrap items-end justify-between gap-4 px-5 pb-5 @5xl:px-7">
           <div className="-mt-10 flex items-end gap-4">
             <div className="rounded-full bg-white p-1.5 shadow-lift"><Avatar user={me} size="xl" /></div>
             <div className="min-w-0 pb-1">

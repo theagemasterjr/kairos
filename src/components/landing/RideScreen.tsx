@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
-import MockMap from "@/components/map/MockMap";
+import type { ReactNode } from "react";
+import Image from "next/image";
 import EtaHero from "@/components/ride/EtaHero";
 import DriverCard from "@/components/ride/DriverCard";
-import { fractionAt, ll, pointAt, routeThrough } from "@/lib/geo";
+import { fractionAt, ll, routeThrough } from "@/lib/geo";
 import type { RideStatus } from "@/lib/types";
 import { cx } from "@/components/ui/cx";
 import { CAR, DRIVER } from "./sample";
@@ -28,43 +28,27 @@ export const FRAMES: Frame[] = (() => {
 /** First frame index for a status — used by stage pickers. */
 export const frameOf = (s: RideStatus) => FRAMES.findIndex((x) => x.status === s);
 
-/** Steps the scripted ride every 900ms while `active`. `loop` changes on wrap so the map can remount. */
-export function useRide(active: boolean, start = 4) {
-  const [s, setS] = useState({ i: start, loop: 0 });
-  useEffect(() => {
-    if (!active) return;
-    const id = setInterval(() => setS((c) => (c.i + 1 >= FRAMES.length ? { i: 0, loop: c.loop + 1 } : { ...c, i: c.i + 1 })), 900);
-    return () => clearInterval(id);
-  }, [active]);
-  const jump = (i: number) => setS((c) => ({ ...c, i }));
-  return { i: s.i, loop: s.loop, frame: FRAMES[s.i], jump };
-}
+/** The frame the phone previews show (in transit, matches /landing/ride-phone.png). */
+export const PHONE_FRAME = FRAMES[18];
 
-export function RideMap({ frame, loop, className, children }: { frame: Frame; loop: number; className?: string; children?: React.ReactNode }) {
-  const v = pointAt(ROUTE, frame.p);
+/** A pre-rendered still of the 3D map (captured from MockMap; maps on the landing page never change, so no live WebGL). */
+export function MapShot({ src, alt, className, sizes = "(min-width: 1024px) 50vw, 100vw", priority, children }: { src: string; alt: string; className?: string; sizes?: string; priority?: boolean; children?: ReactNode }) {
   return (
-    <MockMap
-      key={loop}
-      className={className}
-      routes={[{ points: ROUTE, progress: frame.p }]}
-      markers={[
-        { id: "pick", point: PICK, kind: "pickup", label: "Theo" },
-        { id: "drop", point: SCHOOL, kind: "dropoff", label: "Stevenson High" },
-      ]}
-      vehicle={{ point: v.point, heading: v.heading }}
-      fit={ROUTE}
-      fitPadding={44}
-    >
+    <div className={cx("relative isolate overflow-hidden bg-map-land", className)}>
+      <Image src={src} alt={alt} fill sizes={sizes} priority={priority} className="object-cover" />
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(140%_120%_at_50%_40%,transparent_62%,rgb(9_40_62/0.12))]" />
       {children}
-    </MockMap>
+      <span className="pointer-events-none absolute bottom-1 right-2 text-[8px] text-ink-3/80">© OpenStreetMap · OpenFreeMap</span>
+    </div>
   );
 }
 
-/** The live mini product used inside phone frames: map, ETA, driver. */
-export default function RideScreen({ frame, loop, mapClass, className }: { frame: Frame; loop: number; mapClass?: string; className?: string }) {
+/** The mini product used inside phone frames: map, ETA, driver. Static. */
+export default function RideScreen({ mapClass, className, priority }: { mapClass?: string; className?: string; priority?: boolean }) {
+  const frame = PHONE_FRAME;
   return (
     <div className={className}>
-      <RideMap frame={frame} loop={loop} className={cx("h-[260px]", mapClass)} />
+      <MapShot src="/landing/ride-phone.png" alt="Map: Mrs. Patel's car heading to Stevenson High with Theo" sizes="340px" priority={priority} className={cx("h-[260px]", mapClass)} />
       <div className="relative -mt-8 grid gap-2.5 px-2.5 pb-3">
         <EtaHero minutes={frame.minutes} arrivalLabel={frame.arrival} label={frame.label} status={frame.status} progress={frame.p} />
         <div className="card rounded-[22px] p-3">

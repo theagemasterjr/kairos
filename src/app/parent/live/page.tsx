@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Car, ChevronUp, MessageCircle, Phone, Play, ShieldAlert, TriangleAlert } from "lucide-react";
+import { Car, ChevronUp, Maximize2, MessageCircle, Minimize2, Phone, Play, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useKairos } from "@/lib/store";
 import { isLive, nextRide, nextStopOf, ridesForUser, rideEta, type S } from "@/lib/selectors";
 import { fmtTime, todayISO } from "@/lib/dates";
@@ -130,6 +130,7 @@ export default function LivePage() {
   const [msgOpen, setMsgOpen] = useState(false);
   const wide = useWide();
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [mini, setMini] = useState(false);
   const send = useKairos((x) => x.sendMessage);
   const markRead = useKairos((x) => x.markThreadRead);
   const cancel = useKairos((x) => x.cancelRide);
@@ -203,18 +204,40 @@ export default function LivePage() {
 
       <div className="absolute inset-x-0 top-[calc(var(--safe-top)+120px)] z-[var(--z-toast)]">{node}</div>
 
-      {/* bottom panel */}
+      {/* bottom panel — can be tucked away to see the map */}
       <div className="absolute inset-x-3 bottom-[calc(var(--nav-clear)+8px)] z-[var(--z-sticky)] @5xl:bottom-4 @5xl:left-4 @5xl:right-auto @5xl:w-[420px]">
-        <motion.div
-          key={ride.id} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.42, ease }}
-          className="glass-strong max-h-[calc(var(--app-h)*0.42)] @5xl:max-h-[calc(var(--app-h)-220px)] overflow-y-auto overscroll-contain rounded-[28px]"
-        >
-          {driving ? (
-            <DrivingPanel s={s} ride={ride} onCancel={() => setCancelOpen(true)} />
+        <AnimatePresence mode="popLayout" initial={false}>
+          {mini ? (
+            <motion.button
+              key="mini" type="button" onClick={() => setMini(false)} aria-label="Show ride details"
+              initial={{ opacity: 0, y: 16, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.96 }} transition={{ duration: 0.32, ease }}
+              className="glass-strong flex w-full items-center gap-3 rounded-full py-2 pl-2 pr-4 text-left @5xl:w-auto"
+            >
+              <span className="grid size-12 shrink-0 place-items-center rounded-full bg-[linear-gradient(160deg,#1d6aa3,#0b4f7c)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.3)]">
+                {driving ? <Car className="size-5" aria-hidden /> : <span className="text-[17px] font-bold leading-none tnum">{Math.max(0, rideEta(ride).minutes)}<span className="block text-[9px] font-semibold opacity-80">min</span></span>}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-semibold text-ink">{driving ? "You're driving" : `To ${rideEta(ride).nextStop}`}</span>
+                <span className="block truncate text-[13px] text-ink-3 tnum">{driving ? rideTitle(ride, act.name) : `Arrives ${rideEta(ride).arrivalLabel}`}</span>
+              </span>
+              <Maximize2 className="size-[18px] shrink-0 text-ink-2" aria-hidden />
+            </motion.button>
           ) : (
-            <RiderPanel s={s} ride={ride} driver={driver} now={now} onMessage={() => setMsgOpen(true)} onCall={() => flash("Calling is simulated")} />
+            <motion.div
+              key={ride.id} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} transition={{ duration: 0.42, ease }}
+              className="glass-strong relative max-h-[calc(var(--app-h)*0.42)] @5xl:max-h-[calc(var(--app-h)-220px)] overflow-y-auto overscroll-contain rounded-[28px]"
+            >
+              <button type="button" onClick={() => setMini(true)} aria-label="Minimize ride details" title="Minimize" className="absolute right-3 top-3 z-[2] grid size-9 place-items-center rounded-full bg-white/70 text-ink-2 shadow-[inset_0_1px_0_#fff,0_1px_3px_rgb(9_40_62/0.12)] transition-colors hover:bg-white hover:text-ink">
+                <Minimize2 className="size-4" aria-hidden />
+              </button>
+              {driving ? (
+                <DrivingPanel s={s} ride={ride} onCancel={() => setCancelOpen(true)} />
+              ) : (
+                <RiderPanel s={s} ride={ride} driver={driver} now={now} onMessage={() => setMsgOpen(true)} onCall={() => flash("Calling is simulated")} />
+              )}
+            </motion.div>
           )}
-        </motion.div>
+        </AnimatePresence>
       </div>
 
       <Sheet open={msgOpen} onClose={() => setMsgOpen(false)} title={driver ? `Message ${driver.driverName ?? driver.firstName}` : "Messages"}>
