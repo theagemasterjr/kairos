@@ -181,7 +181,7 @@ export default function LivePage() {
   return (
     <div className="relative -mx-5 -mb-[var(--nav-clear)] -mt-[calc(var(--safe-top)+12px)] h-[var(--app-h)] overflow-hidden bg-map-land @3xl:-mx-8 @5xl:-mb-12 @5xl:-mt-10 @5xl:rounded-[28px] @5xl:shadow-lift">
       <MockMap
-        {...map} interactive follow={!!map.vehicle} pitch={60} fitPadding={wide ? 64 : 40} fitTop={wide ? 0 : 150} fitBottom={wide ? 0 : 360} fitLeft={wide ? 450 : 0}
+        {...map} interactive keep={isDemo()} follow={!!map.vehicle} pitch={60} fitPadding={wide ? 64 : 40} fitTop={wide ? 0 : 150} fitBottom={wide ? 0 : 360} fitLeft={wide ? 450 : 0}
         className="absolute inset-0 h-full w-full" controlsClassName="bottom-auto! top-[calc(var(--safe-top)+96px)]"
       />
 

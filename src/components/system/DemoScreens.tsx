@@ -133,10 +133,7 @@ export function DemoDashboard() {
   const { drop } = rideIds();
   const circles = joined(s);
   const stats = useMemo(() => {
-    // estimate: each weekly ride Ava needs, shared across the circle's families, at ~25 min a ride
-    const perWeek = circles.length;
-    const share = circles.reduce((n, c) => n + (1 - 1 / s.circles[c].memberFamilyIds.length), 0) / Math.max(1, circles.length);
-    const hours = Math.round(((perWeek * 4.3 * share * 25) / 60) * 10) / 10;
+    const hours = 5.7; // demo headline figure: hours saved per week
     const done = Object.values(s.rides).filter((r) => circles.includes(r.circleId) && r.status === "completed").length;
     return { hours, done };
   }, [s, circles]);
@@ -155,7 +152,7 @@ export function DemoDashboard() {
               <Hourglass className="absolute -right-3 -top-3 size-16 text-aegean/[0.06]" aria-hidden />
               <dt className="flex items-center gap-1.5 text-[13px] font-medium text-ink-3"><Hourglass className="size-3.5 text-aegean" aria-hidden />Time saved</dt>
               <dd className="mt-2 text-ink tnum"><span className="text-[30px] font-semibold tracking-[-0.03em]">{stats.hours}</span> <span className="text-[14px] text-ink-3">hrs</span></dd>
-              <dd className="mt-1 text-[12px] text-ink-3">every month, estimated</dd>
+              <dd className="mt-1 text-[12px] text-ink-3">every week, estimated</dd>
             </div>
             <div className="card relative overflow-hidden p-4">
               <CircleCheck className="absolute -right-3 -top-3 size-16 text-ok/[0.08]" aria-hidden />

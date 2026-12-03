@@ -3,7 +3,7 @@
    "resetdemo" restarts, "ride" replays Friday's live pickup, "exitdemo" leaves. Opening Live plays the ride
    (~14 s, accelerated). Nothing here renders outside demo mode. */
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { ShieldCheck } from "lucide-react";
 import { useKairos } from "@/lib/store";
@@ -14,12 +14,16 @@ import type { Notification } from "@/lib/types";
 import { DEMO_IDS, adoptSignup, advanceToFriday, exitDemo, isDemo, jumpToFriday, nudgeClock, rideIds, startDemo, withCircleRides } from "@/lib/demo";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
+import MockMap from "@/components/map/MockMap";
 
 // whole route ≈ 12 s of driving; with stops the ride runs ~14 s. Progress is saved every 400 ms; the map animates
 // the car smoothly between saves, so fewer saves means less work for the page while it moves.
 const TICK = 400, DRIVE_MS = 12000;
 const ease = [0.16, 1, 0.3, 1] as const;
 const get = useKairos.getState;
+
+/** false until the first route effect of this page load — a browser refresh resets it */
+let pageLoaded = false;
 
 function restart() { startDemo(isDemo() ? (st) => useKairos.setState(st) : undefined); }
 
@@ -102,9 +106,11 @@ export default function DemoMode() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // opening Live plays Friday's pickup
+  // opening Live plays Friday's pickup; reloading the Live page starts the ride over
   useEffect(() => {
-    if (isDemo() && pathname === "/parent/live" && get().currentUserId) playRide();
+    const reload = !pageLoaded;
+    pageLoaded = true;
+    if (isDemo() && pathname === "/parent/live" && get().currentUserId) playRide(reload);
   }, [pathname]);
 
   useEffect(() => {
@@ -151,6 +157,7 @@ export default function DemoMode() {
       if (s.activeRideId !== pick || !r?.live || r.status === "dropped_off" || r.status === "completed") { waiting = false; return; }
       const t = performance.now();
       if (t < pauseUntil) return;
+      if (window.location.pathname === "/parent/live" && !document.querySelector("[data-map-ready]")) return; // car waits for the map
       if (r.status === "arrived") {
         const pickup = nextStopOf(r)?.kind === "pickup";
         if (!waiting) { waiting = true; pauseUntil = t + (pickup ? 2200 : 600); return; }
@@ -168,5 +175,39 @@ export default function DemoMode() {
   }, []);
 
   if (!on) return null;
-  return <ArrivedSheet done={done} onClose={() => setDone(null)} />;
+  return (
+    <>
+      <ArrivedSheet done={done} onClose={() => setDone(null)} />
+      {pathname !== "/parent/live" && <MapWarmup />}
+    </>
+  );
+}
+
+/** Opening Live for the first time used to stall while the map engine, style and street tiles downloaded.
+    In demo mode an invisible map over the same area stays loaded on every other page; Live adopts that map
+    (MockMap `keep`) and hands it back when you leave. */
+function MapWarmup() {
+  const router = useRouter();
+  const [show, setShow] = useState(false);
+  const [fit] = useState(() => {
+    const s = get(), c = s.circles[DEMO_IDS.sbt];
+    if (!c) return [];
+    const homes = c.memberFamilyIds.map((f) => s.families[f]?.home.point).filter((p) => !!p);
+    const act = s.activities[c.activityId]?.place.point;
+    return act ? [...homes, act] : homes;
+  });
+  useEffect(() => {
+    router.prefetch("/parent/live");
+    fetch("/parent/live").catch(() => {}); // dev server: compile the page now, not on first click
+    const a = window.setTimeout(() => setShow(true), 600);
+    return () => window.clearTimeout(a);
+  }, [router]);
+  if (!show) return null;
+  // roughly the Live map's size (window minus the desktop sidebar), so handing it over needs little or no resize
+  const w = window.innerWidth >= 1024 ? window.innerWidth - 288 : window.innerWidth;
+  return (
+    <div aria-hidden inert style={{ width: w, height: window.innerHeight }} className="pointer-events-none absolute -left-[10000px] top-0 opacity-0">
+      <MockMap fit={fit} pitch={60} interactive keep className="h-full" />
+    </div>
+  );
 }

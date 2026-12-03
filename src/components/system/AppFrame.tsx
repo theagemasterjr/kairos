@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { MotionConfig } from "motion/react";
 
 /** Real device viewports (CSS px). The whole device is scaled uniformly to fit the window — never squashed. */
@@ -10,17 +10,22 @@ const DEVICES = [
 ];
 const BEZEL = 12;
 
+function watchFrame(cb: () => void) {
+  const el = document.querySelector(".app-frame");
+  if (!el) return () => {};
+  const ro = new ResizeObserver(cb);
+  ro.observe(el);
+  return () => ro.disconnect();
+}
+
 /** True when the app container is desktop-wide (≥1024px). Follows the frame, so the phone preview reports false. */
 export function useWide(min = 1024) {
-  const [wide, setWide] = useState(false);
-  useEffect(() => {
-    const el = document.querySelector(".app-frame");
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width >= min));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [min]);
-  return wide;
+  // read synchronously on client navigation, so a page doesn't render its phone layout first and then re-render
+  return useSyncExternalStore(
+    watchFrame,
+    () => (document.querySelector(".app-frame")?.clientWidth ?? 0) >= min,
+    () => false,
+  );
 }
 
 /** True when rendering inside the phone preview. Overlays then stay inside the (scaled) device instead of

@@ -34,6 +34,8 @@ export interface MockMapProps {
   fitLeft?: number;
   /** camera tilt in degrees (3D). Default 52. */
   pitch?: number;
+  /** keep the loaded map alive after unmount and hand it to the next `keep` map (instant reopen) */
+  keep?: boolean;
   className?: string;
   controlsClassName?: string;
   children?: ReactNode;
@@ -309,10 +311,15 @@ function Pin({ ml, map, at, z, children }: { ml: Ml; map: MlMap; at: [number, nu
   return createPortal(children, el);
 }
 
+type Kept = { ml: Ml; map: MlMap; el: HTMLDivElement; styled: boolean; onReady?: () => void };
+let kept: Kept | null = null;
+/** the mounted `keep` map currently showing a map, so a newly mounted one can take it over directly */
+let holderOf: { release: () => Kept | null } | null = null;
+
 /* ───────────────────────── component ───────────────────────── */
 export default function MockMap({
   routes = [], markers = [], vehicle, fit, interactive = false, follow = false, onMarkerSelect, selectedId,
-  fitPadding = 56, fitTop = 0, fitBottom = 0, fitLeft = 0, pitch = 52, className, controlsClassName, children,
+  fitPadding = 56, fitTop = 0, fitBottom = 0, fitLeft = 0, pitch = 52, keep = false, className, controlsClassName, children,
 }: MockMapProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -343,22 +350,66 @@ export default function MockMap({
     } catch {}
   };
 
-  // create the map once
+  // create the map once (or, with `keep`, adopt the one a previous `keep` map left behind)
   useEffect(() => {
     let alive = true;
-    let m: MlMap | null = null;
-    import("maplibre-gl").then((ml) => {
+    let e: Kept | null = null;
+    let off = () => {};
+    const attach = (en: Kept) => {
+      const h = holder.current!;
+      e = en;
+      h.appendChild(en.el);
+      const mm = en.map;
+      // resize only to a real size: before layout the holder reads 0×0 and maplibre would reallocate a 400×300
+      // canvas (hundreds of ms), only to resize again a frame later
+      const fitNow = () => { if (h.clientWidth && h.clientHeight && (mm.getCanvas().clientWidth !== h.clientWidth || mm.getCanvas().clientHeight !== h.clientHeight)) mm.resize(); };
+      // and wait for the size to settle: during a page swap the holder can wobble by a scrollbar's width for a
+      // frame, and every canvas reallocation is costly (the map is clipped by the wrapper meanwhile)
+      let rt = 0;
+      const fitCanvas = () => { window.clearTimeout(rt); rt = window.setTimeout(fitNow, 120); };
+      if (!en.styled) fitNow(); else fitCanvas();
+      setInst({ ml: en.ml, map: mm });
+      en.onReady = () => { setReady(true); wrap.current?.setAttribute("data-map-ready", "1"); };
+      if (en.styled) en.onReady();
+      const idle = () => wrap.current?.setAttribute("data-idle", "1");
+      const unfollow = () => setFollowing(false);
+      mm.on("idle", idle); mm.on("dragstart", unfollow); mm.on("wheel", unfollow);
+      const ro = new ResizeObserver(fitCanvas);
+      ro.observe(h);
+      off = () => { mm.off("idle", idle); mm.off("dragstart", unfollow); mm.off("wheel", unfollow); ro.disconnect(); window.clearTimeout(rt); en.onReady = undefined; };
+      if (keep) holderOf = me;
+    };
+    // detach the loaded map (style, tiles, GL context) so another `keep` map can take it over
+    const release = (): Kept | null => {
+      const en = e;
+      if (!en) return null;
+      off(); off = () => {}; e = null;
+      if (holderOf === me) holderOf = null;
+      setInst(null); setReady(false); wrap.current?.removeAttribute("data-map-ready");
+      if (en.map.getLayer("k-car3d")) en.map.removeLayer("k-car3d");
+      for (const id of ["k-rest", "k-done", "k-muted"]) (en.map.getSource(id) as GeoJSONSource | undefined)?.setData(fc([]));
+      en.el.remove();
+      return en;
+    };
+    const me = { release };
+    // a parked map, or one still held by a `keep` map that hasn't unmounted yet (route changes can mount the new
+    // page before the old one cleans up)
+    const spare = keep ? (kept ?? holderOf?.release() ?? null) : null;
+    if (spare) { if (spare === kept) kept = null; attach(spare); }
+    else import("maplibre-gl").then((ml) => {
       if (!alive || !holder.current) return;
       // the ESM build loads its worker by URL; it's copied to /public/maplibre by the postinstall script
       if (!ml.getWorkerUrl()) ml.setWorkerUrl(new URL("/maplibre/maplibre-gl-worker.mjs", window.location.href).href);
-      m = new ml.Map({
-        container: holder.current, style: STYLE_URL, center: [ORIGIN.lng, ORIGIN.lat], zoom: 13.5,
-        pitch, bearing: BEARING, interactive, attributionControl: { compact: true }, maxPitch: 70,
+      const el = document.createElement("div");
+      el.style.cssText = "position:absolute;inset:0";
+      holder.current.appendChild(el);
+      const mm = new ml.Map({
+        container: el, style: STYLE_URL, center: [ORIGIN.lng, ORIGIN.lat], zoom: 13.5,
+        pitch, bearing: BEARING, interactive, attributionControl: { compact: true }, maxPitch: 70, trackResize: false, // resized by our own settled observer
         canvasContextAttributes: { antialias: true },
       } as ConstructorParameters<typeof ml.Map>[0]);
-      const mm = m;
-      setInst({ ml, map: mm });
-      mm.on("style.load", () => { restyle(mm); addRouteLayers(mm); addCarLayers(mm); setReady(true); });
+      const en: Kept = { ml, map: mm, el, styled: false };
+      mm.on("style.load", () => { restyle(mm); addRouteLayers(mm); addCarLayers(mm); en.styled = true; en.onReady?.(); });
       if (isDemo()) {
         // demo mode: if the tile server can't be reached, still draw route, car and pins on plain land
         let styled = false;
@@ -368,14 +419,16 @@ export default function MockMap({
         mm.on("error", plain);
         mm.once("remove", () => clearTimeout(t));
       }
-      mm.on("idle", () => wrap.current?.setAttribute("data-idle", "1"));
-      mm.on("dragstart", () => setFollowing(false));
-      mm.on("wheel", () => setFollowing(false));
-      const ro = new ResizeObserver(() => mm.resize());
-      ro.observe(holder.current);
-      mm.once("remove", () => ro.disconnect());
+      attach(en);
     });
-    return () => { alive = false; m?.remove(); setInst(null); setReady(false); };
+    return () => {
+      alive = false;
+      if (!keep) { off(); setInst(null); setReady(false); e?.map.remove(); return; }
+      const en = release();
+      if (!en) return;
+      kept?.map.remove();
+      kept = en;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- create once; props sync below
   }, []);
 
