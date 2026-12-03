@@ -14,7 +14,7 @@ function Float({ mx, my, depth, className, delay, children, bubble = true }: { m
   const x = useTransform(mx, (v) => v * depth * 34);
   const y = useTransform(my, (v) => v * depth * 26);
   return (
-    <motion.div style={{ x, y }} className={cx("absolute z-20", className)}>
+    <motion.div style={{ x, y }} className={cx("absolute z-20", className, "demo:hidden!")}>
       <motion.div
         initial={{ opacity: 0, scale: 0.85, y: 24, filter: "blur(10px)" }}
         animate={{ opacity: 1, scale: 1, y: [0, -8, 0], filter: "blur(0px)" }}
@@ -62,7 +62,9 @@ export default function Hero() {
   return (
     <section onPointerMove={onMove} onPointerLeave={() => { mx.set(0); my.set(0); }} className="relative isolate overflow-hidden">
       <Aurora />
-      <div className="mx-auto flex max-w-[1240px] flex-col items-center px-5 pt-[calc(var(--safe-top)+112px)] text-center @3xl:px-10 @5xl:pt-36">
+      {/* demo: two columns on wide screens — copy left, phone right, both above the fold */}
+      <div className="mx-auto flex max-w-[1240px] flex-col items-center px-5 pt-[calc(var(--safe-top)+112px)] text-center @3xl:px-10 @5xl:pt-36 demo:@5xl:grid! demo:@5xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] demo:@5xl:gap-4 demo:@5xl:pt-24! demo:@5xl:text-left!">
+        <div className="contents demo:@5xl:flex! demo:@5xl:flex-col demo:@5xl:items-start">
         {/* the hook, above the phone */}
         <motion.p
           initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: EASE }}
@@ -72,7 +74,7 @@ export default function Hero() {
           Carpools for families, coordinated for you
         </motion.p>
 
-        <h1 className="mt-6 max-w-[15ch] font-display text-[clamp(2.9rem,6.4cqi,5.75rem)] font-normal leading-[0.98] tracking-[-0.035em] text-ink @3xl:max-w-none">
+        <h1 className="mt-6 max-w-[15ch] font-display text-[clamp(2.9rem,6.4cqi,5.75rem)] font-normal leading-[0.98] tracking-[-0.035em] text-ink @3xl:max-w-none demo:@5xl:text-[clamp(3rem,5cqi,4.9rem)]!">
           <WordsReveal text="More time for you." delay={0.15} />
           <br />
           <WordsReveal text="Peace of mind" delay={0.45} wordClass="italic text-aegean" />
@@ -88,7 +90,7 @@ export default function Hero() {
 
         <motion.div
           initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: EASE, delay: 1.05 }}
-          className="mt-8 flex flex-wrap items-center justify-center gap-3"
+          className="mt-8 flex flex-wrap items-center justify-center gap-3 demo:@5xl:justify-start!"
         >
           <Magnetic>
             <LinkPill href="/signup" tone="solid" className="group h-14 px-7 text-[16px]">
@@ -102,10 +104,11 @@ export default function Hero() {
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.3, duration: 0.8 }} className="mt-5 text-[13px] text-ink-3">
           Free to explore · no payments · nothing to install
         </motion.p>
+        </div>
 
         {/* stage: phone dead-centre, notifications orbiting it */}
-        <div className="relative mt-12 h-[660px] w-full max-w-[1100px] text-left [perspective:1400px] @5xl:mt-14 @5xl:h-[720px]">
-          <Dial className="absolute left-1/2 top-1/2 size-[820px] -translate-x-1/2 -translate-y-1/2 @5xl:size-[980px]" />
+        <div className="relative mt-12 h-[660px] w-full max-w-[1100px] text-left [perspective:1400px] @5xl:mt-14 @5xl:h-[720px] demo:@5xl:mt-0! demo:@5xl:h-[700px]!">
+          <Dial className="absolute left-1/2 top-1/2 size-[820px] -translate-x-1/2 -translate-y-1/2 @5xl:size-[980px] demo:hidden!" />
           <div aria-hidden className="absolute left-1/2 top-1/2 size-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgb(127_178_214/0.45),transparent_65%)] blur-2xl" />
 
           <Orb mx={mx} my={my} depth={2} size={64} delay={1.1} className="left-[14%] top-[4%] hidden @3xl:block" />
@@ -141,7 +144,7 @@ export default function Hero() {
           <Float mx={mx} my={my} depth={1.5} delay={1.7} className="bottom-[16%] left-0 text-left @5xl:left-[1%]">
             <span className={cx(ib, "bg-glacier text-aegean")}><BellRing className="size-4" aria-hidden /></span>
             <div className="min-w-0">
-              <p className={t1}>You&apos;re driving Tuesday&apos;s FBLA drop-off</p>
+              <p className={t1}>You&apos;re driving <span className="demo:hidden">Tuesday</span><span className="hidden demo:inline">Wednesday</span>&apos;s FBLA drop-off</p>
               <button
                 type="button" onClick={() => setConfirmed(true)} disabled={confirmed}
                 className={cx("mt-2 inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors", confirmed ? "bg-ok-100 text-ok" : "bg-aegean text-white hover:bg-aegean-700")}
@@ -159,10 +162,14 @@ export default function Hero() {
           <Float mx={mx} my={my} depth={1.3} delay={1.55} className="right-[5%] top-[46%] hidden text-left @3xl:block @5xl:right-[8%]">
             <span className={cx(ib, "bg-gold-100 text-gold-ink")}><CalendarCheck2 className="size-4" aria-hidden /></span>
             <div className="min-w-0">
-              <p className={t1}>You drive Tue &amp; Thu</p>
+              <p className={t1}>You drive <span className="demo:hidden">Tue &amp; Thu</span><span className="hidden demo:inline">Wednesdays</span></p>
               <div className="mt-2 flex gap-1" aria-label="Your driving days this week: Tuesday and Thursday">
                 {["M", "T", "W", "T", "F"].map((d, i) => (
-                  <span key={i} className={cx("grid size-7 place-items-center rounded-full text-[11px] font-semibold", i === 1 || i === 3 ? "bg-aegean text-white" : "bg-white text-ink-2 ring-1 ring-inset ring-line-2")}>{d}</span>
+                  <span key={i} className={cx(
+                    "grid size-7 place-items-center rounded-full text-[11px] font-semibold", i === 1 || i === 3 ? "bg-aegean text-white" : "bg-white text-ink-2 ring-1 ring-inset ring-line-2",
+                    // demo: Wednesday only
+                    i === 2 ? "demo:bg-aegean! demo:text-white! demo:ring-0!" : "demo:bg-white! demo:text-ink-2! demo:ring-1! demo:ring-inset demo:ring-line-2",
+                  )}>{d}</span>
                 ))}
               </div>
             </div>

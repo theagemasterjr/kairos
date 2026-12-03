@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
@@ -10,6 +10,7 @@ import { cx } from "@/components/ui/cx";
 import type { Role } from "@/lib/types";
 import AuthShell, { DemoLink } from "@/components/onboarding/AuthShell";
 import { saveSignup } from "@/components/onboarding/signup";
+import { demoSignup } from "@/lib/demo";
 
 const ROLES: { value: Role; title: string; body: string; icon: typeof UsersRound }[] = [
   { value: "parent", title: "Parent", body: "Coordinate rides and follow them live.", icon: UsersRound },
@@ -23,6 +24,12 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("parent");
   const [err, setErr] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const d = demoSignup(); // demo mode only (sessionStorage, client-side)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (d) { setName(d.name); setEmail(d.email); setPassword(d.password); }
+  }, []);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -49,7 +56,7 @@ export default function SignupPage() {
         <Field label="Email" error={err.email}>
           <Input type="email" autoComplete="email" inputMode="email" value={email} invalid={!!err.email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
-        <Field label="Password" error={err.password} hint="This prototype accepts any password.">
+        <Field label="Password" error={err.password} hint="This prototype accepts any password." className="demo:[&>span:last-child]:hidden">
           <Input type="password" autoComplete="new-password" value={password} invalid={!!err.password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
 

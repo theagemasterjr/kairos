@@ -8,6 +8,8 @@ import { PageHeader } from "@/components/shell/AppShell";
 import Segmented from "@/components/ui/Segmented";
 import { CarpoolMap, LiveHero, NeedsYou, NextHero, WeekGlance } from "@/components/parent/home";
 import { PageSkeleton, ParentRideCard, Section, fmtDay, rideHref, useParent } from "@/components/parent/shared";
+import { DemoDashboard } from "@/components/system/DemoScreens";
+import { isDemo } from "@/lib/demo";
 
 const greeting = (h: number) => (h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
 
@@ -22,6 +24,7 @@ export default function ParentHome() {
   }, [s, me]);
 
   if (!ready || !me || !family || !data) return <PageSkeleton />;
+  if (isDemo()) return <DemoDashboard />;
 
   const now = new Date();
   const shown = data.today.filter((r) => kid === "all" || r.passengerIds.includes(kid));

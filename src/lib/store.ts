@@ -9,6 +9,7 @@ import { fractionAt, routeThrough } from "./geo";
 import { balanceTxsFor, candidatesFor, planWeek } from "./scheduler";
 import { buildRideThread, nextStopOf, rideEta, userEmail } from "./selectors";
 import { createSeed, DEMO, NEIGHBORHOODS, seedActiveRideId } from "./seed";
+import { isDemo } from "./demo";
 
 type D = KairosData & KairosSession;
 
@@ -489,7 +490,8 @@ export const useKairos = create<KairosStore>()(
         dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t !== id) })),
       };
     },
-    { name: "kairos-v1", version: 1, storage: createJSONStorage(() => localStorage) },
+    // demo mode (lib/demo) keeps its own copy in sessionStorage; the real data in localStorage is never touched
+    { name: "kairos-v1", version: 1, storage: createJSONStorage(() => (isDemo() ? sessionStorage : localStorage)) },
   ),
 );
 

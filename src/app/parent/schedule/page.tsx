@@ -6,6 +6,8 @@ import Segmented from "@/components/ui/Segmented";
 import { PageSkeleton, useParent } from "@/components/parent/shared";
 import { AvailabilityTab, WeekTab } from "@/components/parent/schedule-week";
 import { ActivitiesTab } from "@/components/parent/schedule-activities";
+import { DemoSchedule } from "@/components/system/DemoScreens";
+import { isDemo } from "@/lib/demo";
 
 type Tab = "week" | "availability" | "activities";
 
@@ -14,6 +16,7 @@ function Schedule() {
   const [tab, setTab] = useState<Tab>(q === "availability" || q === "activities" ? q : "week");
   const { s, me, family, kids, ready } = useParent();
   if (!ready || !me || !family) return <PageSkeleton />;
+  if (isDemo()) return <DemoSchedule />;
   return (
     <>
       <PageHeader title="Schedule" subtitle="Rides for your kids, and when you can drive" />

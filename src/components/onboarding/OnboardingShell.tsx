@@ -21,7 +21,7 @@ function ArchProgress({ step, total }: { step: number; total: number }) {
         <motion.path d={ARC} strokeWidth="4" stroke="var(--color-gold)" initial={false} animate={{ pathLength: p }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }} />
         <motion.circle r="5" fill="var(--color-gold)" stroke="#fff" strokeWidth="2" initial={false} animate={{ cx: 64 - R * Math.cos(a), cy: 64 - R * Math.sin(a) }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }} />
       </svg>
-      <p className="-mt-3 text-[12px] text-ink-3 tnum">Step {step + 1} of {total}</p>
+      <p className="-mt-3 text-[12px] text-ink-3 tnum demo:mt-1.5!">Step {step + 1} of {total}</p>
     </div>
   );
 }
@@ -47,7 +47,7 @@ export default function OnboardingShell({ step, total, dir, stepKey, title, lede
       <header className="flex items-start justify-between gap-4 px-5 pt-[calc(var(--safe-top)+20px)] @3xl:px-10">
         <Link href="/" aria-label="Kairos home" className="rounded-md py-1"><Logo size={26} /></Link>
         <ArchProgress step={step} total={total} />
-        <button type="button" onClick={onSkip} className="min-h-11 max-w-[9.5rem] text-right text-[13px] leading-tight text-ink-3 underline-offset-4 hover:text-aegean hover:underline @3xl:max-w-none">
+        <button type="button" onClick={onSkip} className="min-h-11 max-w-[9.5rem] text-right text-[13px] leading-tight text-ink-3 underline-offset-4 hover:text-aegean hover:underline @3xl:max-w-none demo:invisible">
           {skipLabel}
         </button>
       </header>

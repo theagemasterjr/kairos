@@ -12,13 +12,13 @@ import { Aurora, Dial, EASE } from "@/components/landing/bits";
 /** Two-pane auth layout: form left, Aegean atmosphere right (wide only). */
 export default function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
   return (
-    <div className="relative isolate grid min-h-[var(--app-h)] overflow-hidden @3xl:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+    <div className="relative isolate grid min-h-[var(--app-h)] overflow-hidden @3xl:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] demo:@3xl:grid-cols-1!">
       <Aurora gold={false} className="opacity-70" />
       <div className="flex flex-col px-5 pb-8 pt-[calc(var(--safe-top)+20px)] @3xl:px-12">
         <Link href="/" aria-label="Kairos home" className="w-fit rounded-md"><Logo size={28} /></Link>
         <motion.div
           initial={{ opacity: 0, y: 14, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.8, ease: EASE }}
-          className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center py-10"
+          className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center py-10 demo:max-w-[480px]!"
         >
           <h1 className="font-display text-[clamp(2.4rem,3.6cqi,3.25rem)] font-normal leading-[1.02] tracking-[-0.03em] text-ink">{title}</h1>
           <p className="mt-3 text-[16px] leading-relaxed text-ink-2">{subtitle}</p>
@@ -26,7 +26,7 @@ export default function AuthShell({ title, subtitle, children, footer }: { title
           <div className="mt-6 px-1 text-[14px] text-ink-2">{footer}</div>
         </motion.div>
       </div>
-      <div className="relative isolate m-3 hidden overflow-hidden rounded-[36px] bg-[linear-gradient(170deg,#e4f0fb,#f3f7fa_50%,#f6eedd)] ring-1 ring-inset ring-white @3xl:block">
+      <div className="relative isolate m-3 hidden overflow-hidden rounded-[36px] bg-[linear-gradient(170deg,#e4f0fb,#f3f7fa_50%,#f6eedd)] ring-1 ring-inset ring-white @3xl:block demo:hidden!">
         <Aurora />
         <Dial className="absolute left-1/2 top-[60%] -z-10 size-[760px] -translate-x-1/2 -translate-y-1/2" />
         <div className="relative flex h-full flex-col justify-between p-12">
@@ -56,7 +56,7 @@ export function DemoLink() {
   const [open, setOpen] = useState(false);
   const go = (role: Role) => { loadDemo(role); router.push(role === "parent" ? "/parent" : "/student"); };
   return (
-    <div className="mt-6 border-t border-line pt-5">
+    <div className="mt-6 border-t border-line pt-5 demo:hidden!">
       <AnimatePresence mode="wait" initial={false}>
         {open ? (
           <motion.div key="choice" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: EASE }} className="flex flex-wrap items-center gap-2">

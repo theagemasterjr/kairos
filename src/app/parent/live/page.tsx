@@ -22,6 +22,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import { cx } from "@/components/ui/cx";
 import { PageSkeleton, ParentRideCard, fmtDay, kidNames, rideMap, rideTitle, useFlash, useNow, useParent } from "@/components/parent/shared";
 import { useWide } from "@/components/system/AppFrame";
+import { isDemo } from "@/lib/demo";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -152,6 +153,7 @@ export default function LivePage() {
   if (!ready || !me || !family) return <PageSkeleton rows={1} />;
 
   if (!ride) {
+    if (isDemo()) return <PageSkeleton rows={1} />; // demo: Friday's pickup starts on the next frame
     const nxt = nextRide(s, me.id);
     return (
       <>

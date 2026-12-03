@@ -5,9 +5,10 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { Map as MlMap, LngLatBoundsLike, GeoJSONSource, Marker as MlMarker } from "maplibre-gl";
+import type { Map as MlMap, LngLatBoundsLike, GeoJSONSource, Marker as MlMarker, CustomLayerInterface } from "maplibre-gl";
 import { Box, GraduationCap, House, LocateFixed, Minus, Plus, User } from "lucide-react";
-import { ORIGIN, pathLength, toLngLat } from "@/lib/geo";
+import { ORIGIN, pathLength, pointAt, toLngLat } from "@/lib/geo";
+import { isDemo } from "@/lib/demo";
 import type { Point } from "@/lib/types";
 import { cx } from "../ui/cx";
 
@@ -39,6 +40,91 @@ export interface MockMapProps {
 }
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+/** demo mode: the car is drawn this far behind the latest ride progress, so it always sits between two known
+    positions and moves at an even speed along the route (progress updates arrive every 400 ms). */
+const DEMO_DELAY_MS = 480;
+/** demo mode: one linear camera move per progress update, a touch longer than the gap between updates. */
+const DEMO_CAM_MS = 480;
+
+type DemoTrack = { key: string; pts: Point[]; samples: { t: number; p: number }[] };
+/** Route progress to show at time `t`: linear between known samples, so speed is even and stops are exact. */
+function progressAt(tr: DemoTrack, t: number) {
+  const s = tr.samples;
+  if (t <= s[0].t) return s[0].p;
+  for (let i = 0; i < s.length - 1; i++) if (t < s[i + 1].t) return s[i].p + ((s[i + 1].p - s[i].p) * (t - s[i].t)) / (s[i + 1].t - s[i].t);
+  return s[s.length - 1].p;
+}
+
+/** demo mode vehicle mesh: the same car as CAR, shrunk to a small, crisp model (metres), with a soft ground shadow.
+    7 floats per vertex: x (right), y (forward), z (up), r, g, b, a. */
+function carMesh(): Float32Array {
+  const L = 2.3, W = 2.3, H = 0.34; // metres per CAR length/width unit and per CAR height unit
+  const v: number[] = [];
+  const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+  const quad = (a: number[], b: number[], c: number[], d: number[], col: number[], alpha = 1) => { for (const p of [a, b, c, a, c, d]) v.push(...p, ...col, alpha); };
+  quad([-4.4 * W, -8.6 * L, 0.3], [4.4 * W, -8.6 * L, 0.3], [4.4 * W, 8.6 * L, 0.3], [-4.4 * W, 8.6 * L, 0.3], hex("#09283e"), 0.2);
+  for (const c of CAR) {
+    const x0 = c.l * W, x1 = c.r * W, y0 = c.b * L, y1 = c.f * L, z0 = c.base * H, z1 = c.top * H, col = hex(c.color), k = (s: number) => col.map((x) => x * s);
+    quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], col);
+    quad([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], k(0.84));
+    quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], k(0.7));
+    quad([x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1], k(0.62));
+    quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], k(0.78));
+  }
+  return new Float32Array(v);
+}
+
+/** demo mode vehicle: drawn straight into the map's own WebGL frame (custom layer) — it moves in the same frame as the
+    camera and buildings, nothing is re-uploaded per frame, and 3D buildings hide it correctly. */
+function carLayer(ml: Ml, read: (now: number) => { ll: [number, number]; h: number; moving: boolean } | null): CustomLayerInterface {
+  let prog: WebGLProgram | null = null, buf: WebGLBuffer | null = null, uM: WebGLUniformLocation | null = null, aP = 0, aC = 0, count = 0, map: MlMap | null = null;
+  return {
+    id: "k-car3d", type: "custom", renderingMode: "3d",
+    onAdd(m, gl) {
+      map = m;
+      const sh = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s; };
+      prog = gl.createProgram()!;
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, "uniform mat4 u_m; attribute vec3 a_p; attribute vec4 a_c; varying vec4 v_c; void main() { gl_Position = u_m * vec4(a_p, 1.0); v_c = a_c; }"));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, "precision mediump float; varying vec4 v_c; void main() { gl_FragColor = vec4(v_c.rgb * v_c.a, v_c.a); }"));
+      gl.linkProgram(prog);
+      uM = gl.getUniformLocation(prog, "u_m");
+      aP = gl.getAttribLocation(prog, "a_p");
+      aC = gl.getAttribLocation(prog, "a_c");
+      const data = carMesh();
+      count = data.length / 7;
+      buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    },
+    render(gl, opts) {
+      const st = read(performance.now());
+      if (!st || !prog) return;
+      // model → mercator, composed with the map's matrix in double precision (no float jitter at street zoom)
+      const mc = ml.MercatorCoordinate.fromLngLat(st.ll, 0), s = mc.meterInMercatorCoordinateUnits();
+      const a = (st.h * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a);
+      const M = [-n * s, c * s, 0, 0, c * s, n * s, 0, 0, 0, 0, s, 0, mc.x, mc.y, 0, 1];
+      // defaultProjectionData.mainMatrix takes mercator 0..1 (modelViewProjectionMatrix is in world-pixel space)
+      const P = opts.defaultProjectionData.mainMatrix as unknown as ArrayLike<number>, u = new Float32Array(16);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let x = 0; for (let k = 0; k < 4; k++) x += P[k * 4 + j] * M[i * 4 + k]; u[i * 4 + j] = x; }
+      if ("bindVertexArray" in gl) gl.bindVertexArray(null); // don't disturb the map's own vertex arrays
+      gl.useProgram(prog);
+      gl.uniformMatrix4fv(uM, false, u);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.enableVertexAttribArray(aP);
+      gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 28, 0);
+      gl.enableVertexAttribArray(aC);
+      gl.vertexAttribPointer(aC, 4, gl.FLOAT, false, 28, 12);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.disable(gl.CULL_FACE);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.TRIANGLES, 0, count);
+      if (st.moving) map?.triggerRepaint();
+    },
+  };
+}
 const BEARING = -17;
 
 /* ───────────────────────── Kairos palette over the Liberty style ───────────────────────── */
@@ -273,6 +359,15 @@ export default function MockMap({
       const mm = m;
       setInst({ ml, map: mm });
       mm.on("style.load", () => { restyle(mm); addRouteLayers(mm); addCarLayers(mm); setReady(true); });
+      if (isDemo()) {
+        // demo mode: if the tile server can't be reached, still draw route, car and pins on plain land
+        let styled = false;
+        mm.once("style.load", () => { styled = true; });
+        const plain = () => { if (styled) return; styled = true; mm.setStyle({ version: 8, sources: {}, layers: [{ id: "land", type: "background", paint: { "background-color": "#f2f2ee" } }] }); };
+        const t = setTimeout(plain, 8000);
+        mm.on("error", plain);
+        mm.once("remove", () => clearTimeout(t));
+      }
       mm.on("idle", () => wrap.current?.setAttribute("data-idle", "1"));
       mm.on("dragstart", () => setFollowing(false));
       mm.on("wheel", () => setFollowing(false));
@@ -285,7 +380,10 @@ export default function MockMap({
   }, []);
 
   // route data
-  const data = useMemo(() => routeData(routes), [routes]);
+  // demo mode: draw the whole route as one steady line (a done/remaining split that moves 4×/s reads as jitter)
+  const routesKey = isDemo() ? JSON.stringify(routes.map((r) => [r.tone, r.points])) : routes;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by routesKey
+  const data = useMemo(() => routeData(isDemo() ? routes.map((r) => ({ ...r, progress: 0 })) : routes), [routesKey]);
   useEffect(() => {
     if (!ready || !map) return;
     (map.getSource("k-rest") as GeoJSONSource | undefined)?.setData(data.rest);
@@ -309,11 +407,12 @@ export default function MockMap({
   }, [ready, map, data.rest.features.length]);
 
   // 3D car: glide from where it is to the new position/heading instead of jumping
+  // 3D car: glide from where it is to the new position/heading instead of jumping
   const carAt = useRef<{ p: Point; h: number } | null>(null);
   const labelMk = useRef<MlMarker | null>(null);
   const vx = vehicle?.point.x, vy = vehicle?.point.y, vh = vehicle?.heading;
   useEffect(() => {
-    if (!ready || !map) return;
+    if (!ready || !map || isDemo()) return; // demo mode draws its own car in the map frame (below)
     const car = map.getSource("k-car") as GeoJSONSource | undefined, pt = map.getSource("k-car-pt") as GeoJSONSource | undefined;
     if (vx === undefined || vy === undefined || vh === undefined) { car?.setData(fc([])); pt?.setData(fc([])); carAt.current = null; return; }
     const to = { p: { x: vx, y: vy }, h: vh };
@@ -336,6 +435,63 @@ export default function MockMap({
     return () => cancelAnimationFrame(raf);
   }, [ready, map, vx, vy, vh]);
 
+  // demo mode: the car rides ON the route line — its position is the route itself at a smoothly interpolated progress —
+  // drawn inside the map's frame; the camera follows with the map's own animation, so car, map and pins stay in step
+  const lead = routes.find((r) => r.tone !== "muted" && r.points.length > 1);
+  const leadKey = lead ? `${lead.points.length}|${lead.points[0].x},${lead.points[0].y}|${lead.points[lead.points.length - 1].x}` : "";
+  const leadProgress = lead?.progress ?? 0;
+  const noCar = vx === undefined;
+  const track = useRef<DemoTrack | null>(null);
+  const cam = useRef({ following, padding, is3d, t0: 0 });
+  cam.current = { ...cam.current, following, padding, is3d };
+  const camTo = (m: MlMap, at: Point, duration: number, linear: boolean) => {
+    const c = cam.current;
+    m.easeTo({ center: toLngLat(at), zoom: 15.6, padding: c.padding, pitch: c.is3d ? 60 : 0, bearing: c.is3d ? BEARING : 0, duration, ...(linear ? { easing: (x: number) => x } : {}) });
+  };
+  // record progress samples; while following, one linear camera move per sample onto where the car will be
+  useEffect(() => {
+    if (!isDemo()) return;
+    if (!lead || noCar) { track.current = null; map?.triggerRepaint(); return; }
+    const now = performance.now(), tr = track.current, last = tr?.samples[tr.samples.length - 1];
+    if (!tr || tr.key !== leadKey || !last || leadProgress < last.p - 1e-4) {
+      track.current = { key: leadKey, pts: lead.points, samples: [{ t: now - DEMO_DELAY_MS, p: leadProgress }] }; // new ride / replay: start in place
+    } else if (leadProgress !== last.p) {
+      if (now - last.t > 650) tr.samples.push({ t: now - 400, p: last.p }); // resuming after a stop: don't creep through the pause
+      tr.samples.push({ t: now, p: leadProgress });
+      if (tr.samples.length > 12) tr.samples.splice(0, tr.samples.length - 12);
+    }
+    if (!map || !ready) return;
+    map.triggerRepaint();
+    const t = track.current!;
+    if (cam.current.following && now - cam.current.t0 >= 900) camTo(map, pointAt(t.pts, progressAt(t, now + DEMO_CAM_MS - DEMO_DELAY_MS)).point, DEMO_CAM_MS, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the route identity and its progress
+  }, [leadKey, leadProgress, noCar, map, ready]);
+  // start following: one eased move onto the car, then the per-sample linear moves above take over
+  useEffect(() => {
+    if (!ready || !map || !following || !isDemo() || !track.current) return;
+    const now = performance.now();
+    cam.current.t0 = now;
+    camTo(map, pointAt(track.current.pts, progressAt(track.current, now + 900 - DEMO_DELAY_MS)).point, 900, false);
+  }, [ready, map, following, leadKey]);
+  // the car itself, rendered by the map each frame
+  useEffect(() => {
+    if (!ready || !map || !inst || !isDemo() || map.getLayer("k-car3d")) return;
+    let h: number | null = null, prev = 0;
+    map.addLayer(carLayer(inst.ml, (now) => {
+      const tr = track.current;
+      if (!tr?.samples.length) { h = null; return null; }
+      const t = now - DEMO_DELAY_MS, at = pointAt(tr.pts, progressAt(tr, t));
+      const dt = prev ? Math.min(100, now - prev) : 16;
+      prev = now;
+      const turn = h === null ? 0 : ((((at.heading - h) % 360) + 540) % 360) - 180;
+      h = h === null ? at.heading : h + turn * Math.min(1, dt / 110); // ease through corners
+      carAt.current = { p: at.point, h };
+      const ll = toLngLat(at.point);
+      labelMk.current?.setLngLat(ll);
+      return { ll, h, moving: t < tr.samples[tr.samples.length - 1].t + 50 || Math.abs(turn) > 0.05 };
+    }));
+  }, [ready, map, inst]);
+
   // camera: fit when the framed set / padding changes
   useEffect(() => {
     if (!ready || !map || following) return;
@@ -346,6 +502,7 @@ export default function MockMap({
   // follow the vehicle
   useEffect(() => {
     if (!ready || !map || !following || vx === undefined || vy === undefined) return;
+    if (isDemo()) return; // demo mode: the per-sample camera moves above
     map.easeTo({ center: toLngLat({ x: vx, y: vy }), zoom: 15.6, padding, pitch: is3d ? 60 : 0, bearing: is3d ? BEARING : 0, duration: 900 });
   }, [ready, map, following, vx, vy, padding, is3d]);
 

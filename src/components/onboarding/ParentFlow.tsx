@@ -10,6 +10,8 @@ import { LogoMark } from "@/components/ui/Logo";
 import { cx } from "@/components/ui/cx";
 import { fmtTime, toMin } from "@/lib/dates";
 import { NEIGHBORHOODS } from "@/lib/seed";
+import { demoOnboarding } from "@/lib/demo";
+import { DemoCircleStep, joinPicked } from "@/components/system/DemoScreens";
 import { useHydrated, useKairos } from "@/lib/store";
 import type { ID, ParentOnboardingInput, Weekday } from "@/lib/types";
 import OnboardingShell, { FlowSkeleton } from "./OnboardingShell";
@@ -61,6 +63,8 @@ export default function ParentFlow() {
   const [car, setCar] = useState({ make: "", model: "", color: "", plate: "", seats: 4 });
   const [usualDays, setUsualDays] = useState<Weekday[]>([]);
   const keyRef = useRef(1);
+  const [demo, setDemo] = useState(false); // recording mode: adds the circle-matching step
+  const [picked, setPicked] = useState<string[]>([]);
 
   useEffect(() => {
     const s = readSignup();
@@ -71,10 +75,27 @@ export default function ParentFlow() {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
+  // demo mode only: every answer prefilled so the flow is click-through
+  useEffect(() => {
+    const d = demoOnboarding();
+    if (!d) return;
+    const acts = useKairos.getState().activities;
+    /* eslint-disable react-hooks/set-state-in-effect -- sessionStorage-only, client-side */
+    if (!readSignup()) { setFirst(d.firstName); setLast(d.lastName); setEmail(d.email); setFamily(d.familyName); }
+    setHood(d.neighborhood); setKids(d.kids); setCommunity(d.communityId); setCross(d.cross); setCar(d.car); setUsualDays(d.usualDays);
+    setEntries(d.activities.flatMap(({ id, needsDropoff, needsPickup }) => {
+      const a = acts[id];
+      return a ? [{ key: keyRef.current++, activityId: id, name: a.name, childIndex: 0, days: a.days, start: a.start, end: a.end, needsDropoff, needsPickup }] : [];
+    }));
+    setDemo(true); setPicked(d.circleIds);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
   const community = communityId || Object.values(communities)[0]?.id || "";
   const communityActs = useMemo(() => Object.values(activities).filter((a) => a.communityId === community), [activities, community]);
 
-  const steps = useMemo(() => ["welcome", "name", "family", "children", "school", "home", "activities", "vehicle", ...(drives ? ["days"] : []), "done"], [drives]);
+  const steps = useMemo(() => ["welcome", "name", "family", "children", "school", "home", "activities", "vehicle", ...(drives ? ["days"] : []), "done", ...(demo ? ["circles"] : [])], [drives, demo]);
+  const last = steps[steps.length - 1];
   const id = steps[Math.min(idx, steps.length - 1)];
 
   const validate = (): string | null => {
@@ -104,7 +125,7 @@ export default function ParentFlow() {
 
   const go = (d: 1 | -1) => { setDir(d); setTried(false); setIdx((i) => Math.max(0, Math.min(steps.length - 1, i + d))); };
   const next = () => {
-    if (id === "done") {
+    if (id === last) {
       if (busy) return;
       setBusy(true);
       const input: ParentOnboardingInput = {
@@ -115,6 +136,7 @@ export default function ParentFlow() {
         usualDays: drives ? usualDays : [],
       };
       complete(input);
+      if (demo) joinPicked(picked);
       router.push("/parent");
       return;
     }
@@ -321,7 +343,7 @@ export default function ParentFlow() {
       lede: "Tell us about your car so families know who's coming.",
       node: (
         <Row>
-          <div className="flex items-center justify-between gap-4 rounded-[18px] border border-line-2 bg-white py-1 pl-4 pr-1">
+          <div className="flex items-center justify-between gap-4 rounded-[18px] border border-line-2 bg-white py-1 pl-4 pr-1 demo:hidden!">
             <span className="text-[15px] font-medium text-ink">I don&apos;t drive for carpools</span>
             <Toggle checked={!drives} onChange={(v) => setDrives(!v)} label="I don't drive for carpools" />
           </div>
@@ -378,12 +400,17 @@ export default function ParentFlow() {
     },
   };
 
+  body.circles = {
+    title: "Families near you are already going.",
+    lede: `These circles live close by and share ${kids[0]?.firstName || "your child"}'s activities. You haven't met yet, so Kairos introduces you.`,
+    node: <DemoCircleStep value={picked} onChange={setPicked} />,
+  };
   const b = body[id];
   return (
     <OnboardingShell
       step={idx} total={steps.length} dir={dir} stepKey={id} title={b.title} lede={b.lede}
       onBack={idx > 0 ? () => go(-1) : undefined} onNext={next} error={error} nextLoading={busy}
-      nextLabel={id === "welcome" ? "Get started" : id === "done" ? "Open my dashboard" : "Continue"}
+      nextLabel={id === "welcome" ? "Get started" : id !== last ? "Continue" : !demo ? "Open my dashboard" : picked.length ? `Join ${picked.length > 1 ? "both circles" : "circle"}` : "Go to my dashboard"}
       skipLabel="Skip setup — use demo account" onSkip={skip}
     >
       {b.node}

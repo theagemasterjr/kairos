@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* recording mode (lib/demo): <html data-demo> is set before first paint; `demo:` classes apply only then */
+@custom-variant demo (:where(html[data-demo]) &);
+
 /* ───────── Kairos tokens (light only; dark = redefine these vars later) ───────── */
 @theme {
   --color-marble: #f8f7f4;
