@@ -30,8 +30,10 @@ function restart() { startDemo(isDemo() ? (st) => useKairos.setState(st) : undef
 /** Friday's SBT pickup, already under way: Mrs. Patel heading to Stevenson. `replay` starts it over. */
 function playRide(replay = false) {
   const { pick } = rideIds(), r = get().rides[pick];
-  const started = r?.live || r?.status === "dropped_off" || r?.status === "completed";
-  if (started && !replay) { if (get().activeRideId !== pick) get().setActiveRide(pick); return; }
+  const finished = r?.status === "dropped_off" || r?.status === "completed";
+  const started = r?.live || finished;
+  // still under way: just show it. Already finished: play it again
+  if (started && !replay && !finished) { if (get().activeRideId !== pick) get().setActiveRide(pick); return; }
   if (started) get().resetRide(pick);
   useKairos.setState(advanceToFriday(get()));
   jumpToFriday();

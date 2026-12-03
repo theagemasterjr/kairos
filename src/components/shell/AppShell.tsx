@@ -163,7 +163,8 @@ export default function AppShell({ role, children }: { role: Role; children: Rea
         <div className="sticky top-0 z-[var(--z-nav)] h-0 @5xl:hidden" aria-hidden>
           <div className="h-[calc(var(--safe-top)+8px)] bg-[linear-gradient(180deg,rgb(248_247_244/0.92),rgb(248_247_244/0.6)_60%,transparent)] backdrop-blur-md [mask-image:linear-gradient(180deg,#000_55%,transparent)]" />
         </div>
-        <main className="mx-auto w-full max-w-[1120px] flex-1 @5xl:max-w-[1320px] px-5 pb-[var(--nav-clear)] pt-[calc(var(--safe-top)+12px)] @3xl:px-8 @5xl:pb-12 @5xl:pt-10">
+        {/* Live is a full-bleed map: no max width, or wide screens show blank strips beside it */}
+        <main className={cx("mx-auto w-full max-w-[1120px] flex-1 px-5 pb-[var(--nav-clear)] pt-[calc(var(--safe-top)+12px)] @3xl:px-8 @5xl:pb-12 @5xl:pt-10", path.endsWith("/live") ? "@5xl:max-w-none" : "@5xl:max-w-[1320px]")}>
           <motion.div
             key={path}
             initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
